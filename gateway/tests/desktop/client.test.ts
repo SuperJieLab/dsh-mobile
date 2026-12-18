@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { STATUS_PATH } from '../../src/desktop/status-route.ts'
+
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '../../client/index.js')
 let importCounter = 0
 
@@ -266,7 +268,7 @@ test('the page fetches on mount, shows the listening URL, and polls every 2 seco
     await page.flush()
 
     assert.equal(env.calls.length, 1)
-    assert.equal(env.calls[0]!.input, '/dsh-mobile/status')
+    assert.equal(env.calls[0]!.input, STATUS_PATH, 'the Client fetch path is the server route constant')
     assert.equal((env.calls[0]!.init as { cache?: string }).cache, 'no-store')
     assert.equal((env.calls[0]!.init as { credentials?: string }).credentials, 'same-origin')
     assert.equal(findNode(page.tree, node => node.props['data-dsh-mobile-state'] === 'listening') !== undefined, true)
