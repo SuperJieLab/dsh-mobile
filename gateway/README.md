@@ -4,12 +4,18 @@
 
 下文路径默认相对 `src/`；带 `src/` 前缀的写法相对包根。
 
-本包有两个入口，回答的不是同一个问题：
+本包有三个入口，回答的不是同一个问题：
 
 | 入口 | 回答的问题 | 位置 |
 |---|---|---|
 | 业务承接 | 手机的一条请求由谁接住 | `remote/http.ts`（一元）、`remote/server.ts`（流） |
 | 插件加载 | dsh 的加载器何时把这个包挂进插件树 | `cordis.patch.yml` |
+| DSH Desktop 状态入口 | 浏览器里怎样打开本插件的只读状态页 | `client/index.js`（`dsh.client`） |
+
+浏览器半边由 `dsh.client` 加载：它在 `sidebar.panellist` 注册 `id: dsh-mobile`，并在
+`main` 注册同一个 key；页面只读地请求同源 `GET /dsh-mobile/status`（DSH webServer
+`auth: required`），每 2 秒刷新一次。状态来自 `src/desktop/listener-status.ts`：
+只有 `bindWithRetry` 的四个回调能改它；有 host 但首个回调前接口回 503，不造第五种 state。
 
 ## 请求路径
 
