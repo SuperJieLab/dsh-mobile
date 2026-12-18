@@ -74,3 +74,385 @@ test('the client source has no Node import and is plain browser JS', () => {
   assert.doesNotMatch(source, /\brequire\(\s*['"]node:/)
   assert.doesNotMatch(source, /\bimport\s*\(/)
 })
+
+// --- page rendering: a tiny hooks runtime instead of a DOM -------------------
+
+type TestNode = { type: unknown; props: Record<string, unknown>; children: unknown[] }
+
+interface HookSlot {
+  kind: 'state' | 'ref' | 'callback' | 'effect'
+  value?: unknown
+  deps?: readonly unknown[]
+  fn?: (...args: never[]) => unknown
+  cleanup?: () => void
+  ref?: { current: unknown }
+  pending?: boolean
+}
+
+function isTestNode(value: unknown): value is TestNode {
+  return typeof value === 'object' && value !== null && 'type' in value && 'props' in value
+}
+
+function textOf(value: unknown): string {
+  if (typeof value === 'string' || typeof value === 'number') return String(value)
+  if (Array.isArray(value)) return value.map(textOf).join('')
+  if (!isTestNode(value)) return ''
+  if (typeof value.type === 'function') return textOf((value.type as (props: unknown) => unknown)(value.props))
+  return textOf(value.children)
+}
+
+function visitNodes(value: unknown, visit: (node: TestNode) => void): void {
+  if (Array.isArray(value)) { for (const child of value) visitNodes(child, visit); return }
+  if (!isTestNode(value)) return
+  visit(value)
+  visitNodes(value.children, visit)
+}
+
+function findNode(root: unknown, match: (node: TestNode) => boolean): TestNode | undefined {
+  let found: TestNode | undefined
+  visitNodes(root, node => { if (found === undefined && match(node)) found = node })
+  return found
+}
+
+function makePage(factory: (require: (name: string) => unknown) => unknown) {
+  const hooks: HookSlot[] = []
+  let cursor = 0
+  let dirty = false
+  let tree: unknown = null
+
+  const slot = (kind: HookSlot['kind']): HookSlot => {
+    const index = cursor
+    cursor += 1
+    const current = hooks[index]
+    if (current === undefined) { const created: HookSlot = { kind }; hooks[index] = created; return created }
+    if (current.kind !== kind) throw new Error('hook order changed')
+    return current
+  }
+  const depsChanged = (before: readonly unknown[] | undefined, after: readonly unknown[] | undefined) =>
+    before === undefined || after === undefined || before.length !== after.length
+      || before.some((value, index) => !Object.is(value, after[index]))
+
+  const React = {
+    createElement(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]): TestNode {
+      return { type, props: props ?? {}, children }
+    },
+    useState(initial: unknown) {
+      const h = slot('state')
+      if (!('value' in h)) h.value = initial
+      return [h.value, (next: unknown) => {
+        h.value = typeof next === 'function' ? (next as (value: unknown) => unknown)(h.value) : next
+        dirty = true
+      }]
+    },
+    useRef(initial: unknown) {
+      const h = slot('ref')
+      h.ref ??= { current: initial }
+      return h.ref
+    },
+    useCallback(fn: (...args: never[]) => unknown, deps: readonly unknown[]) {
+      const h = slot('callback')
+      if (h.fn === undefined || depsChanged(h.deps, deps)) { h.fn = fn; h.deps = deps }
+      return h.fn
+    },
+    useEffect(fn: () => void | (() => void), deps: readonly unknown[]) {
+      const h = slot('effect')
+      if (depsChanged(h.deps, deps)) { h.fn = fn as never; h.deps = deps; h.pending = true }
+    },
+  }
+
+  const module = factory(name => {
+    if (name === 'react') return React
+    throw new Error(`unexpected require: ${name}`)
+  }) as { apply(ctx: unknown): void }
+  const slots: Registration[] = []
+  module.apply({
+    slots: {
+      inject(_key: string, callback: () => unknown) { callback() },
+      register(registration: Record<string, unknown>, component: unknown) {
+        slots.push({ registration, component })
+      },
+    },
+  })
+  const page = slots.find(slot => slot.registration.name === 'main')!.component as (props: unknown) => unknown
+
+  function render(): void {
+    cursor = 0
+    tree = page({})
+    for (const h of hooks) {
+      if (h.kind === 'effect' && h.pending && h.fn !== undefined) {
+        h.pending = false
+        h.cleanup?.()
+        h.cleanup = h.fn() as (() => void) | undefined
+      }
+    }
+  }
+
+  return {
+    React,
+    slots,
+    get tree() { return tree },
+    mount() { render() },
+    async flush() {
+      for (let turn = 0; turn < 20; turn += 1) {
+        await new Promise(resolve => setTimeout(resolve, 0))
+        if (dirty) { dirty = false; render() }
+      }
+    },
+    unmount() {
+      for (const h of hooks) { if (h.kind === 'effect') { h.cleanup?.(); h.cleanup = undefined } }
+    },
+  }
+}
+
+function installTimerAndFetch() {
+  const previousFetch = globalThis.fetch
+  const previousSetInterval = globalThis.setInterval
+  const previousClearInterval = globalThis.clearInterval
+  const timers = new Map<number, { fn: () => void; delay: number }>()
+  const calls: { input: unknown; init: unknown }[] = []
+  let fetcher: (input: unknown, init: unknown) => Promise<Response> = async () =>
+    new Response('{}', { status: 500 })
+  let nextTimer = 1
+
+  globalThis.fetch = (async (input: unknown, init?: unknown) => {
+    calls.push({ input, init })
+    return await fetcher(input, init)
+  }) as typeof fetch
+  globalThis.setInterval = ((fn: () => void, delay?: number) => {
+    const id = nextTimer
+    nextTimer += 1
+    timers.set(id, { fn, delay: delay ?? 0 })
+    return id as unknown as ReturnType<typeof setInterval>
+  }) as typeof setInterval
+  globalThis.clearInterval = ((id: ReturnType<typeof setInterval>) => {
+    timers.delete(id as unknown as number)
+  }) as typeof clearInterval
+
+  return {
+    calls,
+    timers,
+    setFetcher(next: (input: unknown, init: unknown) => Promise<Response>) { fetcher = next },
+    restore() {
+      globalThis.fetch = previousFetch
+      globalThis.setInterval = previousSetInterval
+      globalThis.clearInterval = previousClearInterval
+    },
+  }
+}
+
+const listening = {
+  version: 1,
+  state: 'listening',
+  host: '127.0.0.1',
+  port: 39884,
+  attempts: 1,
+  stage: null,
+  code: null,
+  message: null,
+  url: 'http://127.0.0.1:39884',
+  appUrls: ['http://127.0.0.1:39884'],
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+}
+
+test('the page fetches on mount, shows the listening URL, and polls every 2 seconds', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    env.setFetcher(async () => json(listening))
+    page.mount()
+    await page.flush()
+
+    assert.equal(env.calls.length, 1)
+    assert.equal(env.calls[0]!.input, '/dsh-mobile/status')
+    assert.equal((env.calls[0]!.init as { cache?: string }).cache, 'no-store')
+    assert.equal((env.calls[0]!.init as { credentials?: string }).credentials, 'same-origin')
+    assert.equal(findNode(page.tree, node => node.props['data-dsh-mobile-state'] === 'listening') !== undefined, true)
+    assert.match(textOf(page.tree), /正在监听/)
+    assert.match(textOf(page.tree), /http:\/\/127\.0\.0\.1:39884/)
+    assert.equal(env.timers.size, 1)
+    const timer = [...env.timers.values()][0]!
+    assert.equal(timer.delay, 2000)
+
+    timer.fn()
+    await page.flush()
+    assert.equal(env.calls.length, 2, 'the interval actually fetches again')
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('503 is a loading window, then the next poll can show the real state', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    env.setFetcher(async () => json({ error: 'starting' }, 503))
+    page.mount()
+    await page.flush()
+    assert.match(textOf(page.tree), /正在等待网关的监听状态/)
+    assert.equal(findNode(page.tree, node => 'data-dsh-mobile-state' in node.props), undefined)
+
+    env.setFetcher(async () => json(listening))
+    ;[...env.timers.values()][0]!.fn()
+    await page.flush()
+    assert.match(textOf(page.tree), /正在监听/)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('401 shows a login error and never renders a fake listening status', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    env.setFetcher(async () => new Response('unauthorized', { status: 401 }))
+    page.mount()
+    await page.flush()
+    assert.match(textOf(page.tree), /登录已失效/)
+    assert.equal(findNode(page.tree, node => 'data-dsh-mobile-state' in node.props), undefined)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('unconfigured renders the port and the no-host message, with no App URL', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    env.setFetcher(async () => json({
+      version: 1,
+      state: 'unconfigured',
+      host: null,
+      port: 39884,
+      attempts: 0,
+      stage: null,
+      code: null,
+      message: null,
+      url: null,
+      appUrls: [],
+    }))
+    page.mount()
+    await page.flush()
+    const text = textOf(page.tree)
+    assert.match(text, /尚未配置监听地址/)
+    assert.match(text, /没有显式 host/)
+    assert.match(text, /39884/)
+    assert.doesNotMatch(text, /http:\/\//)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('a manual refresh is ignored while a fetch is in flight, and works once it settles', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    let settle: ((response: Response) => void) | undefined
+    env.setFetcher(() => new Promise<Response>(resolve => { settle = resolve }))
+    page.mount()
+    assert.equal(env.calls.length, 1, 'the mount fetch starts immediately')
+    const button = findNode(page.tree, node => node.type === 'button')!
+    ;(button.props.onClick as () => void)()
+    assert.equal(env.calls.length, 1, 'second refresh is dropped while the first is in flight')
+    settle!(json(listening))
+    await page.flush()
+    ;(findNode(page.tree, node => node.type === 'button')!.props.onClick as () => void)()
+    assert.equal(env.calls.length, 2, 'after settling the manual refresh is allowed')
+    settle!(json(listening))
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('unmount clears the poll timer and aborts the in-flight request', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    let signal: AbortSignal | undefined
+    env.setFetcher((_input, init) => new Promise<Response>(() => {
+      signal = (init as { signal?: AbortSignal }).signal
+    }))
+    page.mount()
+    assert.equal(env.timers.size, 1)
+    assert.equal(signal?.aborted, false)
+    page.unmount()
+    assert.equal(env.timers.size, 0)
+    assert.equal(signal?.aborted, true)
+  } finally {
+    env.restore()
+  }
+})
+
+test('0.0.0.0 renders candidate URLs, writes 全部网卡, and never prints an http://0.0.0.0 URL', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    env.setFetcher(async () => json({
+      ...listening,
+      host: '0.0.0.0',
+      url: null,
+      appUrls: ['http://100.64.1.2:39884', 'http://192.168.1.5:39884'],
+    }))
+    page.mount()
+    await page.flush()
+    const text = textOf(page.tree)
+    assert.match(text, /全部网卡/)
+    assert.match(text, /http:\/\/100\.64\.1\.2:39884/)
+    assert.match(text, /http:\/\/192\.168\.1\.5:39884/)
+    assert.doesNotMatch(text, /http:\/\/0\.0\.0\.0/)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('failed-runtime and retrying states show their stage, attempts and reason', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    env.setFetcher(async () => json({
+      ...listening,
+      state: 'failed',
+      stage: 'runtime',
+      attempts: 4,
+      code: 'ECONNRESET',
+      message: 'listener error',
+      url: null,
+      appUrls: [],
+    }))
+    page.mount()
+    await page.flush()
+    let text = textOf(page.tree)
+    assert.match(text, /监听失败/)
+    assert.match(text, /监听后的运行期错误/)
+    assert.match(text, /ECONNRESET/)
+    assert.match(text, /已尝试\s*4 次/)
+
+    env.setFetcher(async () => json({
+      ...listening,
+      state: 'retrying',
+      stage: 'bind',
+      attempts: 3,
+      code: 'EADDRNOTAVAIL',
+      message: 'address not available',
+      url: null,
+      appUrls: [],
+    }))
+    ;[...env.timers.values()][0]!.fn()
+    await page.flush()
+    text = textOf(page.tree)
+    assert.match(text, /等待地址可用/)
+    assert.match(text, /EADDRNOTAVAIL/)
+    assert.match(text, /已尝试\s*3 次/)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
