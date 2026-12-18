@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import test from 'node:test'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { fileURLToPath } from 'node:url'
 
 import { Context } from '@deepseek-ai/cordis'
 
@@ -270,4 +273,12 @@ test('the scoped effect disposes the route and a re-run registers the same path 
   run!(scope)
   assert.equal(fake.routes.length, 1)
   assert.equal(fake.registrations, 2)
+})
+
+test('the config route writes only through configEditor, never profile files', () => {
+  const source = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), '../../src/desktop/config-route.ts'),
+    'utf8',
+  )
+  assert.doesNotMatch(source, /node:fs|writeFile|appendFile/)
 })

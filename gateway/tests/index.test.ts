@@ -1263,3 +1263,8 @@ test('every empty host form leaves the gateway unconfigured and never binds', as
     }
   }
 })
+
+test('webServer and configEditor are not top-level inject dependencies', () => {
+  assert.equal(inject.includes('webServer'), false)
+  assert.equal(inject.includes('configEditor'), false)
+})
