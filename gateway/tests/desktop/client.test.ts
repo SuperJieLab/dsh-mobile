@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { STATUS_PATH } from '../../src/desktop/status-route.ts'
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '../../client/index.js')
+const NS = 'dsh-mobile'
 let importCounter = 0
 
 interface Registration {
@@ -26,7 +27,56 @@ function fakeReact() {
   }
 }
 
-async function loadClient(): Promise<{ id: string; factory: (require: (name: string) => unknown) => unknown; slots: Registration[] }> {
+function makeLocaleRuntime() {
+  let active = 'zh'
+  const registries = new Map<string, Record<string, Record<string, string>>>()
+  const registerCalls: Array<{ namespace: string; dictionaries: Record<string, Record<string, string>> }> = []
+  const translate = (namespace: string, key: string, vars?: Record<string, unknown>): string => {
+    const dictionaries = registries.get(namespace)
+    const template = dictionaries?.[active]?.[key] ?? dictionaries?.en?.[key] ?? key
+    if (vars === undefined) return template
+    return template.replace(/\{(\w+)\}/g, (_match, name: string) => String(vars[name] ?? `{${name}}`))
+  }
+  const locale = {
+    register(namespace: string, dictionaries: Record<string, Record<string, string>>) {
+      registries.set(namespace, dictionaries)
+      registerCalls.push({ namespace, dictionaries })
+      return () => { registries.delete(namespace) }
+    },
+    bind(namespace: string) {
+      return (key: string, vars?: Record<string, unknown>) => translate(namespace, key, vars)
+    },
+  }
+  return {
+    locale,
+    registerCalls,
+    setLocale(next: string) { active = next },
+    get active() { return active },
+    dictionary(namespace: string, id: string) { return registries.get(namespace)?.[id] },
+    t(namespace: string) { return (key: string, vars?: Record<string, unknown>) => translate(namespace, key, vars) },
+  }
+}
+
+function clientContext(slots: Registration[], locale: ReturnType<typeof makeLocaleRuntime>) {
+  return {
+    locale: locale.locale,
+    effect(fn: () => unknown) { return fn() },
+    slots: {
+      inject(_key: string, callback: () => unknown) { callback() },
+      register(registration: Record<string, unknown>, component: unknown) {
+        slots.push({ registration, component })
+      },
+    },
+  }
+}
+
+async function loadClient(): Promise<{
+  id: string
+  factory: (require: (name: string) => unknown) => unknown
+  inject: unknown
+  slots: Registration[]
+  locale: ReturnType<typeof makeLocaleRuntime>
+}> {
   let spec: { id: string; factory: (require: (name: string) => unknown) => unknown } | undefined
   const previous = (globalThis as { window?: unknown }).window
   ;(globalThis as { window?: unknown }).window = {
@@ -43,31 +93,39 @@ async function loadClient(): Promise<{ id: string; factory: (require: (name: str
   const module = factory((name: string) => {
     if (name === 'react') return react
     throw new Error(`unexpected require: ${name}`)
-  }) as { apply(ctx: unknown): void }
+  }) as { inject?: unknown; apply(ctx: unknown): void }
   const slots: Registration[] = []
-  module.apply({
-    slots: {
-      inject(_key: string, callback: () => unknown) { callback() },
-      register(registration: Record<string, unknown>, component: unknown) {
-        slots.push({ registration, component })
-      },
-    },
-  })
-  return { id: spec!.id, factory, slots }
+  const locale = makeLocaleRuntime()
+  module.apply(clientContext(slots, locale))
+  return { id: spec!.id, factory, inject: module.inject, slots, locale }
 }
 
 test('the client module is lazy, needs only react, and registers the same panel id in both slots', async () => {
-  const { id, slots } = await loadClient()
+  const { id, slots, inject } = await loadClient()
   assert.equal(id, 'dsh-mobile-gateway')
+  assert.ok(Array.isArray(inject) && inject.includes('locale'), 'the client injects the locale service')
   assert.deepEqual(slots.map(slot => slot.registration.name), ['sidebar.panellist', 'main'])
   const sidebar = slots[0]!.registration
   const main = slots[1]!.registration
   assert.equal(sidebar.id, 'dsh-mobile')
   assert.equal(main.key, 'dsh-mobile')
-  assert.equal(sidebar.label, 'DSH Mobile')
+  assert.equal(typeof sidebar.label, 'function')
+  assert.equal((sidebar.label as () => string)(), 'DSH Mobile')
   assert.equal(sidebar.order, 20)
+  assert.equal(main.locale, NS)
   assert.equal(typeof slots[0]!.component, 'function')
   assert.equal(typeof slots[1]!.component, 'function')
+})
+
+test('the client registers matching zh/en dictionaries under its locale namespace', async () => {
+  const { locale } = await loadClient()
+  assert.equal(locale.registerCalls.length, 1)
+  const { namespace, dictionaries } = locale.registerCalls[0]!
+  assert.equal(namespace, NS)
+  assert.ok(dictionaries.zh, 'zh dictionary is registered')
+  assert.ok(dictionaries.en, 'en dictionary is registered')
+  assert.deepEqual(Object.keys(dictionaries.zh).sort(), Object.keys(dictionaries.en).sort())
+  assert.ok(Object.keys(dictionaries.zh).length > 10)
 })
 
 test('the client source has no Node import and is plain browser JS', () => {
@@ -167,19 +225,14 @@ function makePage(factory: (require: (name: string) => unknown) => unknown) {
     throw new Error(`unexpected require: ${name}`)
   }) as { apply(ctx: unknown): void }
   const slots: Registration[] = []
-  module.apply({
-    slots: {
-      inject(_key: string, callback: () => unknown) { callback() },
-      register(registration: Record<string, unknown>, component: unknown) {
-        slots.push({ registration, component })
-      },
-    },
-  })
+  const locale = makeLocaleRuntime()
+  module.apply(clientContext(slots, locale))
   const page = slots.find(slot => slot.registration.name === 'main')!.component as (props: unknown) => unknown
+  const t = locale.t(NS)
 
   function render(): void {
     cursor = 0
-    tree = page({})
+    tree = page({ t })
     for (const h of hooks) {
       if (h.kind === 'effect' && h.pending && h.fn !== undefined) {
         h.pending = false
@@ -192,8 +245,10 @@ function makePage(factory: (require: (name: string) => unknown) => unknown) {
   return {
     React,
     slots,
+    locale,
     get tree() { return tree },
     mount() { render() },
+    setLocale(next: string) { locale.setLocale(next); render() },
     async flush() {
       for (let turn = 0; turn < 20; turn += 1) {
         await new Promise(resolve => setTimeout(resolve, 0))
@@ -453,6 +508,30 @@ test('failed-runtime and retrying states show their stage, attempts and reason',
     assert.match(text, /等待地址可用/)
     assert.match(text, /EADDRNOTAVAIL/)
     assert.match(text, /已尝试\s*3 次/)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('the page follows the active locale and renders English after a locale switch', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    env.setFetcher(async () => json(listening))
+    page.mount()
+    await page.flush()
+    assert.match(textOf(page.tree), /正在监听/)
+
+    page.setLocale('en')
+    const text = textOf(page.tree)
+    assert.match(text, /Listening/)
+    assert.match(text, /Listen address/)
+    assert.match(text, /Refreshes every 2 seconds/)
+    assert.doesNotMatch(text, /正在监听/)
+
+    page.setLocale('zh')
+    assert.match(textOf(page.tree), /正在监听/)
   } finally {
     page.unmount()
     env.restore()

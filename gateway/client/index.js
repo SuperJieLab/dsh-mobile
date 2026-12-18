@@ -4,14 +4,81 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const PANEL_ID = 'dsh-mobile'
+    const NS = 'dsh-mobile'
     const STATUS_PATH = '/dsh-mobile/status'
     const REFRESH_MS = 2000
 
-    const STATE_TITLE = {
-      unconfigured: '尚未配置监听地址',
-      listening: '正在监听',
-      retrying: '等待地址可用，正在重试',
-      failed: '监听失败',
+    const ZH = {
+      'page.title': 'DSH Mobile',
+      'page.subtitle': '本机网关的监听状态',
+      'nav.label': 'DSH Mobile',
+      'state.unconfigured': '尚未配置监听地址',
+      'state.listening': '正在监听',
+      'state.retrying': '等待地址可用，正在重试',
+      'state.failed': '监听失败',
+      'state.unknown': '未知状态：{state}',
+      'field.host': '监听地址',
+      'field.port': '端口',
+      'field.url': '给 App 的地址',
+      'field.appUrls': '给 App 的候选地址',
+      'field.attempts': '已尝试',
+      'attempts.value': '{count} 次',
+      'field.message': '原因',
+      'field.code': '错误码',
+      'field.stage': '阶段',
+      'host.wildcard': '全部网卡（0.0.0.0）',
+      'host.wildcard.warning': '全部网卡：同一局域网内的设备都能访问这个端口。给 App 的地址请从下面选。',
+      'unconfigured.note': '没有显式 host，网关未在监听。请设置 host 后再启动。',
+      'no.candidates': '没有可用的候选地址',
+      'stage.runtime': '监听后的运行期错误',
+      'stage.bind': '绑定阶段',
+      'error.login': 'DSH 登录已失效，请刷新页面后重试。',
+      'error.generic': '无法读取网关状态',
+      'error.unknownVersion': '无法识别的状态响应',
+      'error.refresh': '刷新失败：{message}',
+      'loading': '正在等待网关的监听状态…',
+      'button.refresh': '刷新',
+      'button.refreshing': '刷新中…',
+      'hint.poll': '每 2 秒自动刷新',
+    }
+    const EN = {
+      'page.title': 'DSH Mobile',
+      'page.subtitle': 'Listening status of this gateway',
+      'nav.label': 'DSH Mobile',
+      'state.unconfigured': 'No listening address configured',
+      'state.listening': 'Listening',
+      'state.retrying': 'Waiting for the address — retrying',
+      'state.failed': 'Listener failed',
+      'state.unknown': 'Unknown state: {state}',
+      'field.host': 'Listen address',
+      'field.port': 'Port',
+      'field.url': 'App address',
+      'field.appUrls': 'Candidate addresses for the app',
+      'field.attempts': 'Attempts',
+      'attempts.value': '{count} attempts',
+      'field.message': 'Reason',
+      'field.code': 'Error code',
+      'field.stage': 'Stage',
+      'host.wildcard': 'All interfaces (0.0.0.0)',
+      'host.wildcard.warning': 'All interfaces: any device on the same local network can reach this port. Choose an address for the app from the list below.',
+      'unconfigured.note': 'No host is configured, so the gateway is not listening. Set a host to start listening.',
+      'no.candidates': 'No candidate addresses are available',
+      'stage.runtime': 'Runtime error after listening',
+      'stage.bind': 'Bind stage',
+      'error.login': 'Your DSH session has expired. Refresh the page and try again.',
+      'error.generic': 'Unable to read gateway status',
+      'error.unknownVersion': 'Unrecognized status response',
+      'error.refresh': 'Refresh failed: {message}',
+      'loading': 'Waiting for the gateway listener status…',
+      'button.refresh': 'Refresh',
+      'button.refreshing': 'Refreshing…',
+      'hint.poll': 'Refreshes every 2 seconds',
+    }
+    const STATE_KEY = {
+      unconfigured: 'state.unconfigured',
+      listening: 'state.listening',
+      retrying: 'state.retrying',
+      failed: 'state.failed',
     }
     const STATE_COLOR = {
       unconfigured: 'var(--dsw-alias-state-idle-primary)',
@@ -121,45 +188,47 @@ window.__ModuleLoader__.load({
 
     function StatusDetails(props) {
       const snapshot = props.snapshot
+      const t = props.t
       const rows = []
 
       if (snapshot.state === 'unconfigured') {
-        rows.push(field('port', '端口', String(snapshot.port)))
+        rows.push(field('port', t('field.port'), String(snapshot.port)))
         rows.push(h('p', { key: 'note', style: styles.note },
-          '没有显式 host，网关未在监听。请设置 host 后再启动。'))
+          t('unconfigured.note')))
         return h('div', null, ...rows)
       }
 
-      rows.push(field('host', '监听地址',
-        snapshot.host === '0.0.0.0' ? '全部网卡（0.0.0.0）' : String(snapshot.host)))
-      rows.push(field('port', '端口', String(snapshot.port)))
+      rows.push(field('host', t('field.host'),
+        snapshot.host === '0.0.0.0' ? t('host.wildcard') : String(snapshot.host)))
+      rows.push(field('port', t('field.port'), String(snapshot.port)))
 
       if (snapshot.state === 'listening') {
         if (snapshot.host === '0.0.0.0') {
           rows.push(h('p', { key: 'warning', style: styles.warning },
-            '全部网卡：同一局域网内的设备都能访问这个端口。给 App 的地址请从下面选。'))
-          rows.push(field('apps', '给 App 的候选地址',
-            snapshot.appUrls.length > 0 ? urls(snapshot.appUrls) : '没有可用的候选地址'))
+            t('host.wildcard.warning')))
+          rows.push(field('apps', t('field.appUrls'),
+            snapshot.appUrls.length > 0 ? urls(snapshot.appUrls) : t('no.candidates')))
         } else if (snapshot.url) {
-          rows.push(field('url', '给 App 的地址',
+          rows.push(field('url', t('field.url'),
             h('code', { style: styles.code, 'data-dsh-mobile-url': snapshot.url }, snapshot.url)))
         }
       } else if (snapshot.state === 'retrying') {
-        rows.push(field('attempts', '已尝试', `${snapshot.attempts} 次`))
-        if (snapshot.message) rows.push(field('message', '原因', snapshot.message))
-        if (snapshot.code) rows.push(field('code', '错误码', snapshot.code))
+        rows.push(field('attempts', t('field.attempts'), t('attempts.value', { count: snapshot.attempts })))
+        if (snapshot.message) rows.push(field('message', t('field.message'), snapshot.message))
+        if (snapshot.code) rows.push(field('code', t('field.code'), snapshot.code))
       } else if (snapshot.state === 'failed') {
-        rows.push(field('stage', '阶段',
-          snapshot.stage === 'runtime' ? '监听后的运行期错误' : '绑定阶段'))
-        rows.push(field('attempts', '已尝试', `${snapshot.attempts} 次`))
-        if (snapshot.message) rows.push(field('message', '原因', snapshot.message))
-        if (snapshot.code) rows.push(field('code', '错误码', snapshot.code))
+        rows.push(field('stage', t('field.stage'),
+          snapshot.stage === 'runtime' ? t('stage.runtime') : t('stage.bind')))
+        rows.push(field('attempts', t('field.attempts'), t('attempts.value', { count: snapshot.attempts })))
+        if (snapshot.message) rows.push(field('message', t('field.message'), snapshot.message))
+        if (snapshot.code) rows.push(field('code', t('field.code'), snapshot.code))
       }
 
       return h('div', null, ...rows)
     }
 
-    function DshMobilePage() {
+    function DshMobilePage(props) {
+      const t = props.t
       const [snapshot, setSnapshot] = React.useState(null)
       const [error, setError] = React.useState(null)
       const [refreshing, setRefreshing] = React.useState(false)
@@ -186,25 +255,25 @@ window.__ModuleLoader__.load({
           }
           if (response.status === 401) {
             setSnapshot(null)
-            setError('DSH 登录已失效，请刷新页面后重试。')
+            setError(t('error.login'))
             return
           }
           if (!response.ok) throw new Error(`HTTP ${response.status}`)
           const data = await response.json()
           if (!alive.current) return
-          if (!data || data.version !== 1) throw new Error('无法识别的状态响应')
+          if (!data || data.version !== 1) throw new Error(t('error.unknownVersion'))
           setSnapshot(data)
           setError(null)
         } catch (caught) {
           if (controller.signal.aborted || !alive.current) return
           setSnapshot(null)
-          setError(caught && caught.message ? String(caught.message) : '无法读取网关状态')
+          setError(caught && caught.message ? String(caught.message) : t('error.generic'))
         } finally {
           request.current.busy = false
           if (request.current.controller === controller) request.current.controller = null
           if (alive.current) setRefreshing(false)
         }
-      }, [])
+      }, [t])
 
       React.useEffect(() => {
         alive.current = true
@@ -219,8 +288,8 @@ window.__ModuleLoader__.load({
 
       const children = [
         h('header', { key: 'header', style: { marginBottom: 0 } },
-          h('h1', { style: styles.title }, 'DSH Mobile'),
-          h('p', { style: styles.subtitle }, '本机网关的监听状态')),
+          h('h1', { style: styles.title }, t('page.title')),
+          h('p', { style: styles.subtitle }, t('page.subtitle'))),
       ]
 
       if (error) {
@@ -229,11 +298,13 @@ window.__ModuleLoader__.load({
           role: 'alert',
           'data-dsh-mobile-error': true,
           style: styles.error,
-        }, `刷新失败：${error}`))
+        }, t('error.refresh', { message: error })))
       }
 
       if (snapshot) {
-        const title = STATE_TITLE[snapshot.state] || snapshot.state
+        const title = STATE_KEY[snapshot.state]
+          ? t(STATE_KEY[snapshot.state])
+          : t('state.unknown', { state: snapshot.state })
         children.push(h('section', {
           key: 'status',
           'data-dsh-mobile-state': snapshot.state,
@@ -250,13 +321,13 @@ window.__ModuleLoader__.load({
           }),
           h('h2', { style: styles.stateTitle }, title)),
         h('dl', { style: styles.fields },
-          h(StatusDetails, { snapshot }))))
+          h(StatusDetails, { snapshot, t }))))
       } else if (!error) {
         children.push(h('p', {
           key: 'loading',
           'data-dsh-mobile-loading': true,
           style: styles.note,
-        }, '正在等待网关的监听状态…'))
+        }, t('loading')))
       }
 
       children.push(h('div', { key: 'actions', style: styles.actions },
@@ -265,8 +336,8 @@ window.__ModuleLoader__.load({
           onClick: () => { load(true) },
           disabled: refreshing,
           style: styles.button,
-        }, refreshing ? '刷新中…' : '刷新'),
-        h('span', { style: styles.hint }, '每 2 秒自动刷新')))
+        }, refreshing ? t('button.refreshing') : t('button.refresh')),
+        h('span', { style: styles.hint }, t('hint.poll'))))
 
       return h('div', {
         'data-dsh-mobile-page': true,
@@ -275,17 +346,20 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'locale'],
       apply(ctx) {
+        ctx.effect(() => ctx.locale.register(NS, { zh: ZH, en: EN }), 'dsh-mobile: locale')
+        const t = ctx.locale.bind(NS)
         ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
           name: 'sidebar.panellist',
           id: PANEL_ID,
-          label: 'DSH Mobile',
+          label: () => t('nav.label'),
           order: 20,
         }, DshMobilePanelIcon))
         ctx.slots.inject('main', () => ctx.slots.register({
           name: 'main',
           key: PANEL_ID,
+          locale: NS,
         }, DshMobilePage))
       },
     }
