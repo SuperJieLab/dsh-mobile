@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { appUrlsFor, readSnapshotWithAddresses } from '../../src/desktop/addresses.ts'
+import { appUrlsFor, candidateHosts, readSnapshotWithAddresses } from '../../src/desktop/addresses.ts'
 import { ListenerStatus, normalizeHost, type ListenerSnapshot } from '../../src/desktop/listener-status.ts'
 
 function errno(code: string | undefined, message = 'boom'): NodeJS.ErrnoException {
@@ -18,7 +18,7 @@ function plain(snapshot: ListenerSnapshot | null): Record<string, unknown> {
 test('a host-less status is unconfigured with the whole field contract', () => {
   const status = new ListenerStatus(undefined, 3081)
   assert.deepEqual(plain(status.snapshot()), {
-    version: 1,
+    version: 2,
     state: 'unconfigured',
     host: null,
     port: 3081,
@@ -28,6 +28,7 @@ test('a host-less status is unconfigured with the whole field contract', () => {
     message: null,
     url: null,
     appUrls: [],
+    candidates: [],
   })
 })
 
@@ -44,7 +45,7 @@ test('a configured host has no S2 state until the first callback', () => {
 
   status.onListening(1)
   assert.deepEqual(plain(status.snapshot(['http://127.0.0.1:3081'])), {
-    version: 1,
+    version: 2,
     state: 'listening',
     host: '127.0.0.1',
     port: 3081,
@@ -54,6 +55,7 @@ test('a configured host has no S2 state until the first callback', () => {
     message: null,
     url: 'http://127.0.0.1:3081',
     appUrls: ['http://127.0.0.1:3081'],
+    candidates: [],
   })
 })
 
@@ -61,7 +63,7 @@ test('onRetry carries the code, message and attempt count', () => {
   const status = new ListenerStatus('100.64.1.2', 3081)
   status.onRetry(errno('EADDRNOTAVAIL', 'address not available'), 3)
   assert.deepEqual(plain(status.snapshot()), {
-    version: 1,
+    version: 2,
     state: 'retrying',
     host: '100.64.1.2',
     port: 3081,
@@ -71,6 +73,7 @@ test('onRetry carries the code, message and attempt count', () => {
     message: 'address not available',
     url: null,
     appUrls: [],
+    candidates: [],
   })
 })
 
@@ -148,6 +151,36 @@ test('a concrete host gets exactly its own URL, not the candidate list', () => {
   assert.deepEqual(appUrlsFor('100.64.1.2', 3081, ['10.0.0.2']), ['http://100.64.1.2:3081'])
 })
 
+test('0.0.0.0 app URLs omit link-local, multicast and broadcast addresses', () => {
+  assert.deepEqual(appUrlsFor('0.0.0.0', 3081, [
+    '169.254.1.9',
+    '224.0.0.1',
+    '255.255.255.255',
+    '192.168.1.5',
+  ]), ['http://192.168.1.5:3081'])
+})
+
+test('candidate hosts order tailscale, lan, loopback and drop unusable IPv4', () => {
+  assert.deepEqual(candidateHosts([
+    '192.168.1.5',
+    '127.0.0.1',
+    '100.64.1.2',
+    '169.254.1.9',
+    '224.0.0.1',
+    '255.255.255.255',
+    '100.128.0.1',
+    '100.64.1.2',
+    '0.0.0.0',
+  ]), [
+    { host: '100.64.1.2', kind: 'tailscale' },
+    { host: '192.168.1.5', kind: 'lan' },
+    { host: '100.128.0.1', kind: 'lan' },
+    { host: '127.0.0.1', kind: 'loopback' },
+  ])
+  assert.deepEqual(candidateHosts([]), [{ host: '127.0.0.1', kind: 'loopback' }])
+  assert.deepEqual(candidateHosts(['127.0.0.1']), [{ host: '127.0.0.1', kind: 'loopback' }])
+})
+
 test('snapshot returns a fresh object and does not keep a caller-owned appUrls array', () => {
   const status = new ListenerStatus('0.0.0.0', 3081)
   status.onListening(1)
@@ -164,8 +197,35 @@ test('each snapshot read re-reads the interface list for a wildcard host', () =>
   let addresses = ['192.168.1.5']
   const first = readSnapshotWithAddresses(status, () => addresses)
   assert.deepEqual(first?.appUrls, ['http://192.168.1.5:3081'])
+  assert.deepEqual(first?.candidates, [
+    { host: '192.168.1.5', kind: 'lan' },
+    { host: '127.0.0.1', kind: 'loopback' },
+  ])
 
   addresses = ['100.64.1.2', '192.168.1.5']
   const second = readSnapshotWithAddresses(status, () => addresses)
   assert.deepEqual(second?.appUrls, ['http://100.64.1.2:3081', 'http://192.168.1.5:3081'])
+  assert.deepEqual(second?.candidates, [
+    { host: '100.64.1.2', kind: 'tailscale' },
+    { host: '192.168.1.5', kind: 'lan' },
+    { host: '127.0.0.1', kind: 'loopback' },
+  ])
+})
+
+test('readSnapshotWithAddresses carries candidates for non-listening states too', () => {
+  const status = new ListenerStatus(undefined, 3081)
+  const snapshot = readSnapshotWithAddresses(status, () => ['192.168.1.5'])
+  assert.equal(snapshot?.version, 2)
+  assert.equal(snapshot?.state, 'unconfigured')
+  assert.deepEqual(snapshot?.candidates, [
+    { host: '192.168.1.5', kind: 'lan' },
+    { host: '127.0.0.1', kind: 'loopback' },
+  ])
+
+  const retrying = new ListenerStatus('100.64.1.2', 3081)
+  retrying.onRetry(errno('EADDRNOTAVAIL'), 2)
+  assert.deepEqual(readSnapshotWithAddresses(retrying, () => ['100.64.1.2'])?.candidates, [
+    { host: '100.64.1.2', kind: 'tailscale' },
+    { host: '127.0.0.1', kind: 'loopback' },
+  ])
 })

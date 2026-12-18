@@ -7,12 +7,13 @@
  * 有显式 host 时，第一个回调之前**没有**监听状态：`snapshot()` 返回 null（路由会回
  * 503）。那是观测缺席，不是第五种 state；state 的取值域始终只有这四个。
  */
+import type { CandidateHost } from './addresses.ts'
 
 export type ListenerState = 'unconfigured' | 'listening' | 'retrying' | 'failed'
 export type ListenerStage = 'bind' | 'runtime' | null
 
 export interface ListenerSnapshot {
-  readonly version: 1
+  readonly version: 2
   readonly state: ListenerState
   readonly host: string | null
   readonly port: number
@@ -22,6 +23,7 @@ export interface ListenerSnapshot {
   readonly message: string | null
   readonly url: string | null
   readonly appUrls: readonly string[]
+  readonly candidates: readonly CandidateHost[]
 }
 
 function failureOf(error: NodeJS.ErrnoException | undefined): { code: string; message: string } {
@@ -57,10 +59,10 @@ export class ListenerStatus {
    * 当前快照；有 host 但还没收到第一个回调时是 null。
    * `appUrls` 由调用方（每次请求）算好，非 listening 时本对象一律给空数组。
    */
-  snapshot(appUrls: readonly string[] = []): ListenerSnapshot | null {
+  snapshot(appUrls: readonly string[] = [], candidates: readonly CandidateHost[] = []): ListenerSnapshot | null {
     if (this.#state === null) return null
     return {
-      version: 1,
+      version: 2,
       state: this.#state,
       host: this.#host,
       port: this.#port,
@@ -72,6 +74,7 @@ export class ListenerStatus {
         ? `http://${this.#host}:${this.#port}`
         : null,
       appUrls: this.#state === 'listening' ? [...appUrls] : [],
+      candidates: [...candidates],
     }
   }
 
