@@ -58,10 +58,18 @@ function makeLocaleRuntime() {
   }
 }
 
-function clientContext(slots: Registration[], locale: ReturnType<typeof makeLocaleRuntime>) {
+function clientContext(
+  slots: Registration[],
+  locale: ReturnType<typeof makeLocaleRuntime>,
+  effects: Array<() => unknown> = [],
+) {
   return {
     locale: locale.locale,
-    effect(fn: () => unknown) { return fn() },
+    effect(fn: () => unknown) {
+      const cleanup = fn()
+      if (typeof cleanup === 'function') effects.push(cleanup as () => unknown)
+      return cleanup
+    },
     slots: {
       inject(_key: string, callback: () => unknown) { callback() },
       register(registration: Record<string, unknown>, component: unknown) {
@@ -77,6 +85,7 @@ async function loadClient(): Promise<{
   inject: unknown
   slots: Registration[]
   locale: ReturnType<typeof makeLocaleRuntime>
+  effects: Array<() => unknown>
 }> {
   let spec: { id: string; factory: (require: (name: string) => unknown) => unknown } | undefined
   const previous = (globalThis as { window?: unknown }).window
@@ -97,8 +106,9 @@ async function loadClient(): Promise<{
   }) as { inject?: unknown; apply(ctx: unknown): void }
   const slots: Registration[] = []
   const locale = makeLocaleRuntime()
-  module.apply(clientContext(slots, locale))
-  return { id: spec!.id, factory, inject: module.inject, slots, locale }
+  const effects: Array<() => unknown> = []
+  module.apply(clientContext(slots, locale, effects))
+  return { id: spec!.id, factory, inject: module.inject, slots, locale, effects }
 }
 
 test('the client module is lazy, needs only react, and registers the same panel id in both slots', async () => {
@@ -127,6 +137,35 @@ test('the client registers matching zh/en dictionaries under its locale namespac
   assert.ok(dictionaries.en, 'en dictionary is registered')
   assert.deepEqual(Object.keys(dictionaries.zh).sort(), Object.keys(dictionaries.en).sort())
   assert.ok(Object.keys(dictionaries.zh).length > 10)
+  for (const id of ['zh', 'en']) {
+    locale.setLocale(id)
+    const t = locale.t(NS)
+    for (const key of Object.keys(dictionaries.zh)) {
+      assert.notEqual(t(key), key, `${id} missing translated copy for ${key}`)
+    }
+  }
+  locale.setLocale('zh')
+})
+
+test('the locale dictionary registration is owned by an effect and can be disposed', async () => {
+  const { locale, effects } = await loadClient()
+  assert.equal(effects.length, 1)
+  assert.ok(locale.dictionary(NS, 'zh'))
+  effects[0]!()
+  assert.equal(locale.dictionary(NS, 'zh'), undefined)
+})
+
+test('the sidebar label is a thunk over the active locale', async () => {
+  const { slots, locale } = await loadClient()
+  const label = slots[0]!.registration.label as () => string
+  assert.equal(label(), 'DSH Mobile')
+  const dictionary = locale.dictionary(NS, 'en')
+  assert.ok(dictionary)
+  dictionary['nav.label'] = 'Mobile (EN)'
+  locale.setLocale('en')
+  assert.equal(label(), 'Mobile (EN)')
+  locale.setLocale('zh')
+  assert.equal(label(), 'DSH Mobile')
 })
 
 test('the client source has no Node import and is plain browser JS', () => {
@@ -535,7 +574,11 @@ test('the page follows the active locale and renders English after a locale swit
   const env = installTimerAndFetch()
   const page = makePage((await loadClient()).factory)
   try {
-    env.setFetcher(async () => json(listening))
+    env.setFetcher(async (input) => {
+      if (input === STATUS_PATH) return json(listening)
+      if (input === CONFIG_PATH) return json({ error: 'invalid-host' }, 400)
+      throw new Error(`unexpected fetch: ${String(input)}`)
+    })
     page.mount()
     await page.flush()
     assert.match(textOf(page.tree), /正在监听/)
@@ -545,10 +588,26 @@ test('the page follows the active locale and renders English after a locale swit
     assert.match(text, /Listening/)
     assert.match(text, /Listen address/)
     assert.match(text, /Refreshes every 2 seconds/)
+    assert.match(text, /Listener configuration/)
+    assert.match(text, /Address candidates/)
+    assert.match(text, /Save/)
+    assert.match(text, /Cancel/)
     assert.doesNotMatch(text, /正在监听/)
+
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.onChange as (event: unknown) => void)({
+      target: { value: '999.1.1.1' },
+    })
+    await page.flush()
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-save').props.onClick as () => void)()
+    await page.flush()
+    assert.match(textOf(nodeByProp(page.tree, 'data-dsh-mobile-confirm')), /Saving restarts this plugin/)
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-confirm-save').props.onClick as () => void)()
+    await page.flush()
+    assert.match(textOf(nodeByProp(page.tree, 'data-dsh-mobile-field-error', 'host')), /IPv4 address/)
 
     page.setLocale('zh')
     assert.match(textOf(page.tree), /正在监听/)
+    assert.match(textOf(nodeByProp(page.tree, 'data-dsh-mobile-field-error', 'host')), /监听地址必须是 IPv4 地址/)
   } finally {
     page.unmount()
     env.restore()
