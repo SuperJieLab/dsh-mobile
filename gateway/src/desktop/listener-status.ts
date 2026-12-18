@@ -30,6 +30,13 @@ function failureOf(error: NodeJS.ErrnoException | undefined): { code: string; me
   return { code, message }
 }
 
+/** 只有 trim 后非空的字符串才算显式 host；缺省 / null / '' / 纯空白都不是。 */
+export function normalizeHost(host: unknown): string | undefined {
+  if (typeof host !== 'string') return undefined
+  const value = host.trim()
+  return value === '' ? undefined : value
+}
+
 export class ListenerStatus {
   readonly #host: string | null
   readonly #port: number

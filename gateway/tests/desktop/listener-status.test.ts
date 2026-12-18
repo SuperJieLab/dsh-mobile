@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { appUrlsFor } from '../../src/desktop/addresses.ts'
-import { ListenerStatus, type ListenerSnapshot } from '../../src/desktop/listener-status.ts'
+import { ListenerStatus, normalizeHost, type ListenerSnapshot } from '../../src/desktop/listener-status.ts'
 
 function errno(code: string | undefined, message = 'boom'): NodeJS.ErrnoException {
   const error = new Error(message) as NodeJS.ErrnoException
@@ -29,6 +29,13 @@ test('a host-less status is unconfigured with the whole field contract', () => {
     url: null,
     appUrls: [],
   })
+})
+
+test('normalizeHost only accepts a non-blank string', () => {
+  assert.equal(normalizeHost(' 100.64.1.2 '), '100.64.1.2')
+  for (const value of [undefined, null, '', '   ', 42, {}]) {
+    assert.equal(normalizeHost(value), undefined)
+  }
 })
 
 test('a configured host has no S2 state until the first callback', () => {

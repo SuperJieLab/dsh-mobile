@@ -34,6 +34,7 @@ import { ApprovalRelay } from './upstream/write.ts'
 import { ForwardedEvents } from './upstream/remote-events.ts'
 import { createLogger, LogModule, startResourceSampler } from './log.ts'
 import { bindWithRetry } from './listen.ts'
+import { ListenerStatus, normalizeHost } from './desktop/listener-status.ts'
 
 const log = createLogger(LogModule.main)
 
@@ -68,7 +69,8 @@ export const inject = [
 
 /** 插件配置，由所属 patch 行提供。 */
 export interface Config {
-  /** 绑定地址。`0.0.0.0` 可达 LAN；`127.0.0.1` 仅回环。 @default '0.0.0.0' */
+  /** 绑定地址。`0.0.0.0` 可达 LAN；`127.0.0.1` 仅回环。
+   * 没有显式 host（缺省、空串或纯空白）时不监听，状态 unconfigured。 */
   host?: string
   /** 绑定端口。 @default 3081 */
   port?: number
@@ -91,9 +93,6 @@ export function resolveLimits(config: Config): Limits {
   return { maxOpeningBytes: config.maxOpeningBytes ?? DEFAULT_LIMITS.maxOpeningBytes }
 }
 
-/** 全接口绑定的兜底值；生产经 config.host 绑到 tailnet 接口地址（虚拟网外不可达）。 */
-const DEFAULT_HOST = '0.0.0.0'
-
 /** 刻意不用 3080 —— 那是 dsh web profile 自己的端口。 */
 const DEFAULT_PORT = 3081
 
@@ -107,8 +106,9 @@ export function apply(ctx: HostContext, config: Config = {}): void {
   // 只警告不阻止 —— 上游发个小版本就起不来，是比「可能漂了」更坏的交换。
   reportHostVersion()
 
-  const host = config.host ?? DEFAULT_HOST
+  const host = normalizeHost(config.host)
   const port = config.port ?? DEFAULT_PORT
+  const listenerStatus = new ListenerStatus(host, port)
   // 两条读路径都是**转发**：列表给 `session/list`，一页历史给 `session/page`。
   // 网关不读日志 —— 那份「哪些记录算一页」的规则归宿主，抄一份在它改规则时不会红。
   const sessionPort: SessionPort = {
@@ -198,13 +198,15 @@ export function apply(ctx: HostContext, config: Config = {}): void {
     // 绑定必须能重来：`host` 是 tailnet 地址，dsh 先起、地址后挂上（休眠唤醒、
     // 切网络、Tailscale 重连都会让它短暂消失）。一次失败就放弃 = 进程在跑、端口没人听。
     let lastBindWarnAt = 0
-    const stopBinding = bindWithRetry(server, {
+    const stopBinding = host === undefined ? undefined : bindWithRetry(server, {
       port,
       host,
       onListening: attempts => {
+        listenerStatus.onListening(attempts)
         log.info('listening', { host, port, attempts })
       },
       onRetry: (error, attempts, delayMs) => {
+        listenerStatus.onRetry(error, attempts)
         const now = Date.now()
         const fields = { host, port, attempt: attempts, code: error.code ?? 'unknown', ms: delayMs }
         // 一分钟最多一条 warn：地址长时间没出现时，日志不该被这件事填满。
@@ -216,16 +218,18 @@ export function apply(ctx: HostContext, config: Config = {}): void {
         log.warn('listener not available yet — retrying', fields)
       },
       onGiveUp: (error, attempts) => {
+        listenerStatus.onGiveUp(error, attempts)
         log.error('listener could not bind — the phone cannot connect',
                   { host, port, code: error.code ?? 'unknown', attempts })
       },
       onFailureAfterListening: error => {
+        listenerStatus.onFailureAfterListening(error)
         log.error('listener error', { error: String(error) })
       },
     })
 
     return () => {
-      stopBinding()
+      stopBinding?.()
       relayLifetime.abort()
       stopSampler()
       // 自 Node 19 起，仅 close() 会让空闲 keep-alive socket 保持打开，
