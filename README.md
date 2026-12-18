@@ -126,6 +126,10 @@ npx @deepseek-ai/dsh@alpha web
 切网络之后也一样），不用重启 dsh。这条一直不变成 `listening` 才是真问题：
 先看 `tailscale ip -4` 有没有给出地址、是不是与 App 里填的那个一致。
 
+DSH Desktop 左侧的「DSH Mobile」页面能看当前监听状态，也能改 host / port：从候选地址
+（Tailscale 优先，其后是局域网与仅本机）里选，或输入自定义 IPv4 地址后保存；保存会重启
+插件。没有显式 `host` 时网关不监听，页面显示未配置；选 `0.0.0.0` 会提示局域网可见。
+
 ### 2. iPhone
 
 用 Xcode 打开 `ios/DshMobile.xcodeproj`，选择目标设备后运行。

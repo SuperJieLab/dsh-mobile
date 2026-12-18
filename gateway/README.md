@@ -10,12 +10,14 @@
 |---|---|---|
 | 业务承接 | 手机的一条请求由谁接住 | `remote/http.ts`（一元）、`remote/server.ts`（流） |
 | 插件加载 | dsh 的加载器何时把这个包挂进插件树 | `cordis.patch.yml` |
-| DSH Desktop 状态入口 | 浏览器里怎样打开本插件的只读状态页 | `client/index.js`（`dsh.client`） |
+| DSH Desktop 状态与配置入口 | 浏览器里怎样打开本插件的状态与配置页 | `client/index.js`（`dsh.client`） |
 
 浏览器半边由 `dsh.client` 加载：它在 `sidebar.panellist` 注册 `id: dsh-mobile`，并在
-`main` 注册同一个 key；页面只读地请求同源 `GET /dsh-mobile/status`（DSH webServer
-`auth: required`），每 2 秒刷新一次。状态来自 `src/desktop/listener-status.ts`：
-只有 `bindWithRetry` 的四个回调能改它；有 host 但首个回调前接口回 503，不造第五种 state。
+`main` 注册同一个 key；页面每 2 秒请求同源 `GET /dsh-mobile/status`（DSH webServer
+`auth: required`），并从候选里选择或自定义 host/port，经 `POST /dsh-mobile/config` 保存。
+保存走 `configEditor.edit`，随后 DSH 重启插件并按新值重建监听。状态来自
+`src/desktop/listener-status.ts`：只有 `bindWithRetry` 的四个回调能改它；有 host 但首个
+回调前接口回 503，不造第五种 state；`0.0.0.0` 只有用户确认告警后才保存，页面只展示具体候选。
 
 ## 请求路径
 

@@ -7,9 +7,9 @@
  *   protocol/  服务端协议判定：op 分派与处理器、用量投影、认证规则
  *   remote/    面向手机的传输（一元调用、流通道、RFC 成帧）
  *   upstream/  面向 DSH 宿主的适配
- *   desktop/   DSH Desktop 的状态读面（监听快照、地址候选、同源状态路由）
+ *   desktop/   DSH Desktop 的状态与配置读写面（监听快照、地址候选、同源状态与配置路由）
  *
- * 另有 `client/`：DSH Web Client 半边（`dsh.client`），侧边栏入口与只读状态页；
+ * 另有 `client/`：DSH Web Client 半边（`dsh.client`），侧边栏入口、状态页与配置表单；
  * 只 `require('react')`，不 import Node/TS。
  *
  * 协议本身不在这个仓库里发布：它是两端共守的约定，读代码的人只需要知道
