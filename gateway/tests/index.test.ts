@@ -1244,3 +1244,22 @@ test('the configured opening cap narrows the window through the real assembly', 
     teardown()
   }
 })
+
+test('every empty host form leaves the gateway unconfigured and never binds', async () => {
+  for (const host of [undefined, null, '', '   ']) {
+    const credentialsPath = tempCredentialsPath()
+    const lines: string[] = []
+    const previousSink = setLogSink((level, module, line) => { lines.push(`${level}|${module}|${line}`) })
+    const { teardown } = install('127.0.0.1', 0, credentialsPath, {}, { host })
+    try {
+      await new Promise(resolve => setTimeout(resolve, 80))
+      assert.equal(lines.some(line => line.includes('listening')), false,
+        `host ${JSON.stringify(host)} must not start a listener`)
+      assert.equal(lines.some(line => line.includes('listener not available')), false,
+        `host ${JSON.stringify(host)} must not even enter bindWithRetry`)
+    } finally {
+      setLogSink(previousSink)
+      teardown()
+    }
+  }
+})
