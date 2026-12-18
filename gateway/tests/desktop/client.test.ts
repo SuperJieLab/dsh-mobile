@@ -642,6 +642,13 @@ test('saving requires inline confirmation, posts host/port as JSON to CONFIG_PAT
     assert.equal(posts.length, 0, 'clicking save only opens the inline confirmation')
     assert.match(textOf(nodeByProp(page.tree, 'data-dsh-mobile-confirm')), /重启/)
 
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-confirm-cancel').props.onClick as () => void)()
+    await page.flush()
+    assert.equal(posts.length, 0, 'cancel closes the confirmation without posting')
+    assert.equal(findNode(page.tree, node => 'data-dsh-mobile-confirm' in node.props), undefined)
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-save').props.onClick as () => void)()
+    await page.flush()
+
     ;(nodeByProp(page.tree, 'data-dsh-mobile-confirm-save').props.onClick as () => void)()
     await page.flush()
     assert.equal(posts.length, 1)
@@ -798,18 +805,47 @@ test('save failures show a localized reason and never claim success', async () =
   }
 })
 
-test('a version-1 snapshot is rejected rather than rendered', async () => {
+test('a failed refresh shows the error without dropping the last snapshot', async () => {
   const env = installTimerAndFetch()
   const page = makePage((await loadClient()).factory)
+  let fail = false
   try {
-    env.setFetcher(async () => json({ ...listening, version: 1 }))
+    env.setFetcher(async () => {
+      if (fail) throw new Error('socket hang up')
+      return json(listening)
+    })
     page.mount()
     await page.flush()
-    assert.match(textOf(page.tree), /无法识别的状态响应/)
-    assert.equal(findNode(page.tree, node => 'data-dsh-mobile-state' in node.props), undefined)
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-state').props['data-dsh-mobile-state'], 'listening')
+    fail = true
+    ;[...env.timers.values()][0]!.fn()
+    await page.flush()
+    assert.match(textOf(page.tree), /刷新失败：socket hang up/)
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-state').props['data-dsh-mobile-state'], 'listening')
   } finally {
     page.unmount()
     env.restore()
+  }
+})
+
+test('unknown snapshot versions are rejected rather than rendered', async () => {
+  for (const snapshot of [
+    { ...listening, version: 1 },
+    { ...listening, version: 3 },
+    (() => { const copy: Record<string, unknown> = { ...listening }; delete copy.version; return copy })(),
+  ]) {
+    const env = installTimerAndFetch()
+    const page = makePage((await loadClient()).factory)
+    try {
+      env.setFetcher(async () => json(snapshot))
+      page.mount()
+      await page.flush()
+      assert.match(textOf(page.tree), /无法识别的状态响应/)
+      assert.equal(findNode(page.tree, node => 'data-dsh-mobile-state' in node.props), undefined)
+    } finally {
+      page.unmount()
+      env.restore()
+    }
   }
 })
 
