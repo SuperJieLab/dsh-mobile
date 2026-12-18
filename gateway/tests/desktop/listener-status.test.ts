@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { appUrlsFor } from '../../src/desktop/addresses.ts'
+import { appUrlsFor, readSnapshotWithAddresses } from '../../src/desktop/addresses.ts'
 import { ListenerStatus, normalizeHost, type ListenerSnapshot } from '../../src/desktop/listener-status.ts'
 
 function errno(code: string | undefined, message = 'boom'): NodeJS.ErrnoException {
@@ -156,4 +156,16 @@ test('snapshot returns a fresh object and does not keep a caller-owned appUrls a
   urls.push('http://10.0.0.2:3081')
   assert.deepEqual(first?.appUrls, ['http://192.168.1.5:3081'])
   assert.notEqual(first, status.snapshot([]))
+})
+
+test('each snapshot read re-reads the interface list for a wildcard host', () => {
+  const status = new ListenerStatus('0.0.0.0', 3081)
+  status.onListening(1)
+  let addresses = ['192.168.1.5']
+  const first = readSnapshotWithAddresses(status, () => addresses)
+  assert.deepEqual(first?.appUrls, ['http://192.168.1.5:3081'])
+
+  addresses = ['100.64.1.2', '192.168.1.5']
+  const second = readSnapshotWithAddresses(status, () => addresses)
+  assert.deepEqual(second?.appUrls, ['http://100.64.1.2:3081', 'http://192.168.1.5:3081'])
 })

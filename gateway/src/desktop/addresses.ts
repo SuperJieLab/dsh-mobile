@@ -5,6 +5,7 @@
  * 请求取的（见 index 的 readSnapshot 闭包）。不启动 `tailscale` 子进程。
  */
 import { networkInterfaces } from 'node:os'
+import type { ListenerSnapshot, ListenerStatus } from './listener-status.ts'
 
 function isUsableCandidate(address: string): boolean {
   const octets = address.split('.').map(Number)
@@ -48,4 +49,17 @@ export function appUrlsFor(
     ...usable.filter(address => !isTailscaleIPv4(address)),
   ]
   return sorted.map(address => `http://${address}:${port}`)
+}
+
+/**
+ * 读一份带新鲜候选地址的快照。`readAddresses` 每个请求重读（默认真的
+ * `os.networkInterfaces()`）：0.0.0.0 下 Tailscale 接口晚到/消失，不能缓存上一次的列表。
+ */
+export function readSnapshotWithAddresses(
+  status: ListenerStatus,
+  readAddresses: () => readonly string[] = localIPv4Addresses,
+): ListenerSnapshot | null {
+  const snapshot = status.snapshot()
+  if (snapshot === null || snapshot.state !== 'listening') return snapshot
+  return status.snapshot(appUrlsFor(snapshot.host ?? '', snapshot.port, readAddresses()))
 }
