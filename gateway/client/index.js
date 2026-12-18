@@ -6,6 +6,7 @@ window.__ModuleLoader__.load({
     const PANEL_ID = 'dsh-mobile'
     const NS = 'dsh-mobile'
     const STATUS_PATH = '/dsh-mobile/status'
+    const CONFIG_PATH = '/dsh-mobile/config'
     const REFRESH_MS = 2000
 
     const ZH = {
@@ -40,6 +41,27 @@ window.__ModuleLoader__.load({
       'button.refresh': '刷新',
       'button.refreshing': '刷新中…',
       'hint.poll': '每 2 秒自动刷新',
+      'form.heading': '监听配置',
+      'form.customHint': '候选地址来自本机网卡；也可以直接输入自定义 IPv4 地址。',
+      'candidates.label': '候选地址',
+      'candidate.tailscale': 'Tailscale',
+      'candidate.lan': '局域网',
+      'candidate.loopback': '仅本机',
+      'form.save': '保存',
+      'form.saving': '保存中…',
+      'form.cancel': '取消',
+      'form.confirm': '保存会重启本插件并按新地址重建监听。确认保存？',
+      'form.confirmSave': '确认保存',
+      'form.wildcardWarning': '局域网可见：同一局域网内的设备都能访问这个端口。',
+      'error.invalidHost': '监听地址必须是 IPv4 地址，例如 192.168.1.5。',
+      'error.invalidPort': '端口必须是 1–65535 的整数。',
+      'error.invalidBody': '保存请求的内容不完整。',
+      'error.bodyTooLarge': '保存请求过大。',
+      'error.unsupportedMediaType': '保存请求的格式不受支持。',
+      'error.notEditable': '当前配置不可编辑：DSH 配置入口未就绪。',
+      'error.saveFailed': '保存失败：{message}',
+      'error.saveFailedGeneric': '保存失败，请稍后重试。',
+      'error.saveUnconfirmed': '保存结果未确认，请刷新状态确认。',
     }
     const EN = {
       'page.title': 'DSH Mobile',
@@ -73,6 +95,27 @@ window.__ModuleLoader__.load({
       'button.refresh': 'Refresh',
       'button.refreshing': 'Refreshing…',
       'hint.poll': 'Refreshes every 2 seconds',
+      'form.heading': 'Listener configuration',
+      'form.customHint': 'Candidates come from this computer’s interfaces; you can also type a custom IPv4 address.',
+      'candidates.label': 'Address candidates',
+      'candidate.tailscale': 'Tailscale',
+      'candidate.lan': 'Local network',
+      'candidate.loopback': 'This Mac only',
+      'form.save': 'Save',
+      'form.saving': 'Saving…',
+      'form.cancel': 'Cancel',
+      'form.confirm': 'Saving restarts this plugin and rebinds the listener. Save anyway?',
+      'form.confirmSave': 'Confirm save',
+      'form.wildcardWarning': 'Visible on the local network: any device on the same LAN can reach this port.',
+      'error.invalidHost': 'The listen address must be an IPv4 address, such as 192.168.1.5.',
+      'error.invalidPort': 'The port must be an integer between 1 and 65535.',
+      'error.invalidBody': 'The save request is incomplete.',
+      'error.bodyTooLarge': 'The save request is too large.',
+      'error.unsupportedMediaType': 'The save request format is not supported.',
+      'error.notEditable': 'This configuration is not editable: the DSH configuration editor is not available.',
+      'error.saveFailed': 'Save failed: {message}',
+      'error.saveFailedGeneric': 'Save failed. Please try again.',
+      'error.saveUnconfirmed': 'The save result is not confirmed. Refresh the status to check.',
     }
     const STATE_KEY = {
       unconfigured: 'state.unconfigured',
@@ -149,6 +192,45 @@ window.__ModuleLoader__.load({
         cursor: 'pointer',
       },
       hint: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)' },
+      formHeading: { margin: 0, fontSize: 16, fontWeight: 600 },
+      formHint: { margin: '4px 0 0', fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)' },
+      formField: { display: 'grid', gap: 6, marginTop: 12, minWidth: 0 },
+      input: {
+        boxSizing: 'border-box',
+        width: '100%',
+        minWidth: 0,
+        padding: '7px 10px',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 8,
+        background: 'var(--dsw-alias-bg-base)',
+        color: 'var(--dsw-alias-label-primary)',
+        font: 'inherit',
+        fontSize: 14,
+      },
+      candidateRow: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 },
+      candidateButton: {
+        maxWidth: '100%',
+        padding: '5px 10px',
+        border: '1px solid var(--dsw-alias-border-l2)',
+        borderRadius: 8,
+        background: 'var(--dsw-alias-bg-layer-2)',
+        color: 'var(--dsw-alias-label-primary)',
+        font: 'inherit',
+        fontSize: 13,
+        cursor: 'pointer',
+        overflowWrap: 'anywhere',
+        textAlign: 'left',
+      },
+      fieldError: { margin: 0, fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-state-error-primary)' },
+      confirm: {
+        marginTop: 14,
+        padding: '12px 14px',
+        border: '1px solid var(--dsw-alias-state-warn-primary)',
+        borderRadius: 10,
+        display: 'grid',
+        gap: 10,
+      },
+      disabled: { opacity: 0.6, cursor: 'default' },
     }
 
     function DshMobilePanelIcon(props) {
@@ -227,16 +309,40 @@ window.__ModuleLoader__.load({
       return h('div', null, ...rows)
     }
 
+    function saveErrorFor(code, payload, status) {
+      if (code === 'invalid-host') return { field: 'host', key: 'error.invalidHost' }
+      if (code === 'invalid-port') return { field: 'port', key: 'error.invalidPort' }
+      if (code === 'invalid-body') return { key: 'error.invalidBody' }
+      if (code === 'body-too-large') return { key: 'error.bodyTooLarge' }
+      if (code === 'unsupported-media-type') return { key: 'error.unsupportedMediaType' }
+      if (code === 'not-editable') return { key: 'error.notEditable' }
+      if (code === 'save-failed') {
+        const message = payload && typeof payload.message === 'string' && payload.message !== ''
+          ? payload.message : ''
+        return message === ''
+          ? { key: 'error.saveFailedGeneric' }
+          : { key: 'error.saveFailed', vars: { message } }
+      }
+      return { key: 'error.saveFailed', vars: { message: `HTTP ${status}` } }
+    }
+
     function DshMobilePage(props) {
       const t = props.t
       const [snapshot, setSnapshot] = React.useState(null)
       const [error, setError] = React.useState(null)
       const [refreshing, setRefreshing] = React.useState(false)
+      const [form, setForm] = React.useState({ host: '', port: '' })
+      const [dirty, setDirty] = React.useState(false)
+      const [confirming, setConfirming] = React.useState(false)
+      const [saving, setSaving] = React.useState(false)
+      const [saveError, setSaveError] = React.useState(null)
       const alive = React.useRef(true)
       const request = React.useRef({ busy: false, controller: null })
+      const saveInFlight = React.useRef(false)
+      const lastSnapshot = React.useRef(null)
 
       const load = React.useCallback(async manual => {
-        if (request.current.busy) return
+        if (request.current.busy || saveInFlight.current) return
         request.current.busy = true
         const controller = new AbortController()
         request.current.controller = controller
@@ -254,19 +360,17 @@ window.__ModuleLoader__.load({
             return
           }
           if (response.status === 401) {
-            setSnapshot(null)
             setError(t('error.login'))
             return
           }
           if (!response.ok) throw new Error(`HTTP ${response.status}`)
           const data = await response.json()
           if (!alive.current) return
-          if (!data || data.version !== 1) throw new Error(t('error.unknownVersion'))
+          if (!data || data.version !== 2) throw new Error(t('error.unknownVersion'))
           setSnapshot(data)
           setError(null)
         } catch (caught) {
           if (controller.signal.aborted || !alive.current) return
-          setSnapshot(null)
           setError(caught && caught.message ? String(caught.message) : t('error.generic'))
         } finally {
           request.current.busy = false
@@ -285,6 +389,77 @@ window.__ModuleLoader__.load({
           request.current.controller?.abort()
         }
       }, [load])
+
+      React.useEffect(() => {
+        if (snapshot === null || dirty || saving) return
+        if (lastSnapshot.current === snapshot) return
+        lastSnapshot.current = snapshot
+        const host = snapshot.host === null ? '' : String(snapshot.host)
+        const port = String(snapshot.port)
+        setForm(prev => prev.host === host && prev.port === port ? prev : { host, port })
+      }, [snapshot, dirty, saving])
+
+      const changeField = (field, value) => {
+        setForm(prev => ({ ...prev, [field]: value }))
+        setDirty(true)
+        setConfirming(false)
+        setSaveError(null)
+      }
+
+      const cancelEdit = () => {
+        if (saving) return
+        setConfirming(false)
+        setSaveError(null)
+        setDirty(false)
+        if (snapshot !== null) {
+          lastSnapshot.current = snapshot
+          setForm({ host: snapshot.host ?? '', port: String(snapshot.port) })
+        }
+      }
+
+      const save = async () => {
+        if (saveInFlight.current) return
+        saveInFlight.current = true
+        setSaving(true)
+        setSaveError(null)
+        let saved = false
+        try {
+          const response = await fetch(CONFIG_PATH, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ host: form.host, port: form.port }),
+          })
+          if (!alive.current) return
+          if (response.status === 401) {
+            setSaveError({ key: 'error.login' })
+            return
+          }
+          if (!response.ok) {
+            let payload = null
+            try { payload = await response.json() } catch { payload = null }
+            if (!alive.current) return
+            setSaveError(saveErrorFor(payload && payload.error, payload, response.status))
+            return
+          }
+          const data = await response.json()
+          if (!alive.current) return
+          if (!data || data.ok !== true) throw new Error(t('error.unknownVersion'))
+          saved = true
+          setConfirming(false)
+          setDirty(false)
+          setSaveError(null)
+          if (typeof data.host === 'string' && typeof data.port === 'number') {
+            setForm({ host: data.host, port: String(data.port) })
+          }
+        } catch {
+          if (alive.current) setSaveError({ key: 'error.saveUnconfirmed' })
+        } finally {
+          saveInFlight.current = false
+          if (alive.current) setSaving(false)
+        }
+        if (saved && alive.current) load(false)
+      }
 
       const children = [
         h('header', { key: 'header', style: { marginBottom: 0 } },
@@ -338,6 +513,140 @@ window.__ModuleLoader__.load({
           style: styles.button,
         }, refreshing ? t('button.refreshing') : t('button.refresh')),
         h('span', { style: styles.hint }, t('hint.poll'))))
+
+      if (snapshot) {
+        const candidateList = Array.isArray(snapshot.candidates) ? snapshot.candidates : []
+        const wildcard = form.host.trim() === '0.0.0.0'
+        const hostError = saveError && saveError.field === 'host' ? t(saveError.key, saveError.vars) : null
+        const portError = saveError && saveError.field === 'port' ? t(saveError.key, saveError.vars) : null
+        const generalSaveError = saveError && !saveError.field ? t(saveError.key, saveError.vars) : null
+        const disabledButton = saving ? styles.disabled : {}
+
+        const candidateNodes = candidateList.map(candidate => h('button', {
+          type: 'button',
+          key: `${candidate.kind}:${candidate.host}`,
+          'data-dsh-mobile-candidate': candidate.host,
+          onClick: () => { changeField('host', candidate.host) },
+          disabled: saving,
+          style: { ...styles.candidateButton, ...disabledButton },
+        }, `${t(`candidate.${candidate.kind}`)} · ${candidate.host}`))
+
+        candidateNodes.push(h('button', {
+          type: 'button',
+          key: 'candidate:0.0.0.0',
+          'data-dsh-mobile-candidate': '0.0.0.0',
+          onClick: () => { changeField('host', '0.0.0.0') },
+          disabled: saving,
+          style: { ...styles.candidateButton, ...disabledButton },
+        }, t('host.wildcard')))
+
+        const formChildren = [
+          h('h2', { key: 'formHeading', style: styles.formHeading }, t('form.heading')),
+          h('p', { key: 'formHint', style: styles.formHint }, t('form.customHint')),
+          h('div', { key: 'hostField', style: styles.formField },
+            h('label', { htmlFor: 'dsh-mobile-host', style: styles.label }, t('field.host')),
+            h('input', {
+              id: 'dsh-mobile-host',
+              type: 'text',
+              value: form.host,
+              onChange: event => { changeField('host', event.target.value) },
+              disabled: saving,
+              'aria-label': t('field.host'),
+              'data-dsh-mobile-host-input': true,
+              style: styles.input,
+            }),
+            hostError && h('p', {
+              key: 'hostError',
+              role: 'alert',
+              'data-dsh-mobile-field-error': 'host',
+              style: styles.fieldError,
+            }, hostError)),
+          h('div', { key: 'candidates', style: styles.formField },
+            h('span', { style: styles.label }, t('candidates.label')),
+            h('div', { style: styles.candidateRow }, ...candidateNodes)),
+          wildcard && h('p', {
+            key: 'wildcardWarning',
+            role: 'alert',
+            'data-dsh-mobile-wildcard-warning': true,
+            style: styles.warning,
+          }, t('form.wildcardWarning')),
+          h('div', { key: 'portField', style: styles.formField },
+            h('label', { htmlFor: 'dsh-mobile-port', style: styles.label }, t('field.port')),
+            h('input', {
+              id: 'dsh-mobile-port',
+              type: 'text',
+              inputMode: 'numeric',
+              value: form.port,
+              onChange: event => { changeField('port', event.target.value) },
+              disabled: saving,
+              'aria-label': t('field.port'),
+              'data-dsh-mobile-port-input': true,
+              style: styles.input,
+            }),
+            portError && h('p', {
+              key: 'portError',
+              role: 'alert',
+              'data-dsh-mobile-field-error': 'port',
+              style: styles.fieldError,
+            }, portError)),
+        ]
+
+        if (generalSaveError) {
+          formChildren.push(h('div', {
+            key: 'saveError',
+            role: 'alert',
+            'data-dsh-mobile-save-error': true,
+            style: styles.error,
+          }, generalSaveError))
+        }
+
+        if (confirming) {
+          formChildren.push(h('div', {
+            key: 'confirm',
+            'data-dsh-mobile-confirm': true,
+            style: styles.confirm,
+          },
+          h('p', { style: styles.note }, t('form.confirm')),
+          wildcard && h('p', { style: styles.warning }, t('form.wildcardWarning')),
+          h('div', { style: styles.actions },
+            h('button', {
+              type: 'button',
+              'data-dsh-mobile-confirm-save': true,
+              onClick: () => { void save() },
+              disabled: saving,
+              style: { ...styles.button, ...disabledButton },
+            }, saving ? t('form.saving') : t('form.confirmSave')),
+            h('button', {
+              type: 'button',
+              'data-dsh-mobile-confirm-cancel': true,
+              onClick: () => { if (!saving) setConfirming(false) },
+              disabled: saving,
+              style: { ...styles.button, ...disabledButton },
+            }, t('form.cancel')))))
+        } else {
+          formChildren.push(h('div', { key: 'formActions', style: styles.actions },
+            h('button', {
+              type: 'button',
+              'data-dsh-mobile-save': true,
+              onClick: () => { setConfirming(true); setSaveError(null) },
+              disabled: saving,
+              style: { ...styles.button, ...disabledButton },
+            }, t('form.save')),
+            h('button', {
+              type: 'button',
+              'data-dsh-mobile-cancel': true,
+              onClick: cancelEdit,
+              disabled: saving,
+              style: { ...styles.button, ...disabledButton },
+            }, t('form.cancel'))))
+        }
+
+        children.push(h('section', {
+          key: 'config',
+          'data-dsh-mobile-config-form': true,
+          style: styles.card,
+        }, ...formChildren))
+      }
 
       return h('div', {
         'data-dsh-mobile-page': true,

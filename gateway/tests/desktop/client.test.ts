@@ -5,6 +5,7 @@ import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { STATUS_PATH } from '../../src/desktop/status-route.ts'
+import { CONFIG_PATH } from '../../src/desktop/config-route.ts'
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '../../client/index.js')
 const NS = 'dsh-mobile'
@@ -174,6 +175,13 @@ function findNode(root: unknown, match: (node: TestNode) => boolean): TestNode |
   return found
 }
 
+function nodeByProp(root: unknown, prop: string, value?: string): TestNode {
+  const node = findNode(root, candidate =>
+    value === undefined ? prop in candidate.props : candidate.props[prop] === value)
+  assert.ok(node, `expected a node with ${prop}${value === undefined ? '' : ` = ${value}`}`)
+  return node
+}
+
 function makePage(factory: (require: (name: string) => unknown) => unknown) {
   const hooks: HookSlot[] = []
   let cursor = 0
@@ -298,7 +306,7 @@ function installTimerAndFetch() {
 }
 
 const listening = {
-  version: 1,
+  version: 2,
   state: 'listening',
   host: '127.0.0.1',
   port: 39884,
@@ -308,6 +316,11 @@ const listening = {
   message: null,
   url: 'http://127.0.0.1:39884',
   appUrls: ['http://127.0.0.1:39884'],
+  candidates: [
+    { host: '100.64.1.2', kind: 'tailscale' },
+    { host: '192.168.1.5', kind: 'lan' },
+    { host: '127.0.0.1', kind: 'loopback' },
+  ],
 }
 
 function json(body: unknown, status = 200): Response {
@@ -382,7 +395,7 @@ test('unconfigured renders the port and the no-host message, with no App URL', a
   const page = makePage((await loadClient()).factory)
   try {
     env.setFetcher(async () => json({
-      version: 1,
+      version: 2,
       state: 'unconfigured',
       host: null,
       port: 39884,
@@ -392,6 +405,10 @@ test('unconfigured renders the port and the no-host message, with no App URL', a
       message: null,
       url: null,
       appUrls: [],
+      candidates: [
+        { host: '192.168.1.5', kind: 'lan' },
+        { host: '127.0.0.1', kind: 'loopback' },
+      ],
     }))
     page.mount()
     await page.flush()
@@ -536,4 +553,269 @@ test('the page follows the active locale and renders English after a locale swit
     page.unmount()
     env.restore()
   }
+})
+
+test('the edit form renders candidates in snapshot order, can pick one, and warns about 0.0.0.0', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  const snapshot = {
+    ...listening,
+    state: 'unconfigured',
+    host: null,
+    port: 39884,
+    attempts: 0,
+    stage: null,
+    code: null,
+    message: null,
+    url: null,
+    appUrls: [],
+    candidates: [
+      { host: '100.64.1.2', kind: 'tailscale' },
+      { host: '192.168.1.5', kind: 'lan' },
+      { host: '127.0.0.1', kind: 'loopback' },
+    ],
+  }
+  try {
+    env.setFetcher(async () => json(snapshot))
+    page.mount()
+    await page.flush()
+
+    const text = textOf(page.tree)
+    const tailscale = text.indexOf('Tailscale · 100.64.1.2')
+    const lan = text.indexOf('局域网 · 192.168.1.5')
+    const loopback = text.indexOf('仅本机 · 127.0.0.1')
+    const wildcard = text.indexOf('全部网卡（0.0.0.0）')
+    assert.ok(tailscale >= 0 && lan >= 0 && loopback >= 0 && wildcard >= 0, text)
+    assert.ok(tailscale < lan && lan < loopback && loopback < wildcard, 'candidates follow snapshot order')
+
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-candidate', '100.64.1.2').props.onClick as () => void)()
+    await page.flush()
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.value, '100.64.1.2')
+
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.onChange as (event: unknown) => void)({
+      target: { value: '10.0.0.9' },
+    })
+    await page.flush()
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.value, '10.0.0.9')
+
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-candidate', '0.0.0.0').props.onClick as () => void)()
+    await page.flush()
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.value, '0.0.0.0')
+    assert.match(textOf(nodeByProp(page.tree, 'data-dsh-mobile-wildcard-warning')), /局域网可见/)
+    assert.doesNotMatch(textOf(page.tree), /http:\/\/0\.0\.0\.0/)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('saving requires inline confirmation, posts host/port as JSON to CONFIG_PATH, and refreshes to the new snapshot', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  const savedSnapshot = {
+    ...listening,
+    host: '100.64.1.2',
+    url: 'http://100.64.1.2:39884',
+    appUrls: ['http://100.64.1.2:39884'],
+  }
+  let saved = false
+  const posts: Array<{ input: unknown; init: unknown }> = []
+  try {
+    env.setFetcher(async (input, init) => {
+      if (input === STATUS_PATH) return json(saved ? savedSnapshot : listening)
+      if (input === CONFIG_PATH) {
+        posts.push({ input, init })
+        saved = true
+        return json({ ok: true, host: '100.64.1.2', port: 39884 })
+      }
+      throw new Error(`unexpected fetch: ${String(input)}`)
+    })
+    page.mount()
+    await page.flush()
+
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.onChange as (event: unknown) => void)({
+      target: { value: '100.64.1.2' },
+    })
+    await page.flush()
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-save').props.onClick as () => void)()
+    await page.flush()
+    assert.equal(posts.length, 0, 'clicking save only opens the inline confirmation')
+    assert.match(textOf(nodeByProp(page.tree, 'data-dsh-mobile-confirm')), /重启/)
+
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-confirm-save').props.onClick as () => void)()
+    await page.flush()
+    assert.equal(posts.length, 1)
+    assert.equal(posts[0]!.input, CONFIG_PATH)
+    const init = posts[0]!.init as { method: string; credentials: string; headers: Record<string, string>; body: string }
+    assert.equal(init.method, 'POST')
+    assert.equal(init.credentials, 'same-origin')
+    assert.equal(init.headers['content-type'], 'application/json')
+    assert.deepEqual(JSON.parse(init.body), { host: '100.64.1.2', port: '39884' })
+
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.value, '100.64.1.2')
+    assert.match(textOf(page.tree), /http:\/\/100\.64\.1\.2:39884/)
+    assert.equal(findNode(page.tree, node => 'data-dsh-mobile-confirm' in node.props), undefined)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('saving disables the form, ignores extra confirm clicks and pauses polling until the save settles', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  let resolvePost: ((response: Response) => void) | undefined
+  let statusCalls = 0
+  let postCalls = 0
+  try {
+    env.setFetcher((input, init) => {
+      if (input === STATUS_PATH) { statusCalls += 1; return Promise.resolve(json(listening)) }
+      if (input === CONFIG_PATH) {
+        postCalls += 1
+        return new Promise<Response>(resolve => { resolvePost = resolve })
+      }
+      throw new Error(`unexpected fetch: ${String(input)} ${String(init)}`)
+    })
+    page.mount()
+    await page.flush()
+    const before = statusCalls
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-save').props.onClick as () => void)()
+    await page.flush()
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-confirm-save').props.onClick as () => void)()
+    await page.flush()
+
+    assert.equal(postCalls, 1)
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.disabled, true)
+    const confirmSave = nodeByProp(page.tree, 'data-dsh-mobile-confirm-save')
+    assert.equal(confirmSave.props.disabled, true)
+    assert.match(textOf(confirmSave), /保存中/)
+    ;(confirmSave.props.onClick as () => void)()
+    await page.flush()
+    assert.equal(postCalls, 1, 'a repeated confirm click is ignored while saving')
+
+    ;[...env.timers.values()][0]!.fn()
+    await page.flush()
+    assert.equal(statusCalls, before, 'polling is paused while the save is in flight')
+
+    assert.ok(resolvePost, 'the POST fetch is pending')
+    resolvePost!(json({ ok: true, host: '127.0.0.1', port: 39884 }))
+    await page.flush()
+    assert.ok(statusCalls > before, 'a status refresh follows a successful save')
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.disabled, false)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('a poll does not overwrite an edited draft and still refreshes the candidate list', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  let current: Record<string, unknown> = listening
+  try {
+    env.setFetcher(async () => json(current))
+    page.mount()
+    await page.flush()
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.onChange as (event: unknown) => void)({
+      target: { value: '10.0.0.9' },
+    })
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-port-input').props.onChange as (event: unknown) => void)({
+      target: { value: '39999' },
+    })
+    await page.flush()
+
+    current = {
+      ...listening,
+      host: '192.168.1.5',
+      candidates: [
+        { host: '192.168.1.5', kind: 'lan' },
+        { host: '10.0.0.5', kind: 'lan' },
+        { host: '127.0.0.1', kind: 'loopback' },
+      ],
+    }
+    ;[...env.timers.values()][0]!.fn()
+    await page.flush()
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.value, '10.0.0.9')
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-port-input').props.value, '39999')
+    assert.ok(findNode(page.tree, node => node.props['data-dsh-mobile-candidate'] === '10.0.0.5'))
+
+    ;(nodeByProp(page.tree, 'data-dsh-mobile-cancel').props.onClick as () => void)()
+    await page.flush()
+    assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-host-input').props.value, '192.168.1.5')
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('save failures show a localized reason and never claim success', async () => {
+  const cases: Array<{
+    name: string
+    response: () => Response | Promise<Response>
+    expected: RegExp
+    field?: string
+  }> = [
+    { name: 'invalid host', response: () => json({ error: 'invalid-host' }, 400), expected: /IPv4/, field: 'host' },
+    { name: 'invalid port', response: () => json({ error: 'invalid-port' }, 400), expected: /65535/, field: 'port' },
+    { name: 'invalid body', response: () => json({ error: 'invalid-body' }, 400), expected: /不完整/ },
+    { name: 'body too large', response: () => json({ error: 'body-too-large' }, 413), expected: /过大/ },
+    { name: 'unsupported type', response: () => json({ error: 'unsupported-media-type' }, 415), expected: /格式/ },
+    { name: 'not editable', response: () => json({ error: 'not-editable' }, 503), expected: /不可编辑/ },
+    {
+      name: 'save failed',
+      response: () => json({ error: 'save-failed', message: 'profile overlay is overriding this entry' }, 500),
+      expected: /profile overlay is overriding this entry/,
+    },
+    { name: 'unauthorized', response: () => new Response('unauthorized', { status: 401 }), expected: /登录已失效/ },
+    { name: 'network error', response: () => Promise.reject(new Error('network down')), expected: /保存结果未确认/ },
+  ]
+  for (const entry of cases) {
+    const env = installTimerAndFetch()
+    const page = makePage((await loadClient()).factory)
+    try {
+      env.setFetcher(async (input) => {
+        if (input === STATUS_PATH) return json(listening)
+        if (input === CONFIG_PATH) return entry.response()
+        throw new Error(`unexpected fetch: ${String(input)}`)
+      })
+      page.mount()
+      await page.flush()
+      ;(nodeByProp(page.tree, 'data-dsh-mobile-save').props.onClick as () => void)()
+      await page.flush()
+      ;(nodeByProp(page.tree, 'data-dsh-mobile-confirm-save').props.onClick as () => void)()
+      await page.flush()
+
+      const text = textOf(page.tree)
+      assert.match(text, entry.expected, entry.name)
+      assert.equal(nodeByProp(page.tree, 'data-dsh-mobile-state').props['data-dsh-mobile-state'], 'listening')
+      if (entry.field !== undefined) {
+        assert.match(textOf(nodeByProp(page.tree, 'data-dsh-mobile-field-error', entry.field)), entry.expected, entry.name)
+      }
+    } finally {
+      page.unmount()
+      env.restore()
+    }
+  }
+})
+
+test('a version-1 snapshot is rejected rather than rendered', async () => {
+  const env = installTimerAndFetch()
+  const page = makePage((await loadClient()).factory)
+  try {
+    env.setFetcher(async () => json({ ...listening, version: 1 }))
+    page.mount()
+    await page.flush()
+    assert.match(textOf(page.tree), /无法识别的状态响应/)
+    assert.equal(findNode(page.tree, node => 'data-dsh-mobile-state' in node.props), undefined)
+  } finally {
+    page.unmount()
+    env.restore()
+  }
+})
+
+test('client colors use DSH theme tokens rather than raw color literals', () => {
+  const source = readFileSync(CLIENT, 'utf8')
+  assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b/)
+  assert.doesNotMatch(source, /\b(?:rgb|rgba|hsl|hsla)\(/)
+  assert.ok((source.match(/var\(--dsw-alias-[a-z0-9-]+\)/g) ?? []).length > 10)
 })
