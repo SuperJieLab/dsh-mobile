@@ -372,11 +372,12 @@ test('a protocol message is answered with an envelope even when nothing is behin
 
 // MARK: - the model channel (M7 T3, G4)
 
-/** A fake session controller whose model face is the runtime's, verbatim: `selectModel`
- * answers the *normalized* selection (no sessionId — commands.js:155-160), and
- * `modelCatalog` answers the raw host catalog with `routableProviders` still on it. */
+/** 0.3.0-rc.3's two model faces: `sessionController.selectModel` answers the
+ * *normalized* selection (no sessionId — commands.js:155-160), and
+ * `modelController.catalog` answers the raw host catalog with `routableProviders`. */
 function fakeModelController(): {
-  controller: { selectModel: (request: unknown) => Promise<{ selected: unknown }>; modelCatalog: () => Promise<unknown> }
+  controller: { selectModel: (request: unknown) => Promise<{ selected: unknown }> }
+  modelController: { catalog: () => Promise<unknown> }
   received: unknown[]
 } {
   const received: unknown[] = []
@@ -389,7 +390,9 @@ function fakeModelController(): {
         void sessionId
         return { selected: rest }
       },
-      async modelCatalog() {
+    },
+    modelController: {
+      async catalog() {
         return {
           default: { provider: 'deepseek', model: 'v3.2' },
           groups: [{ id: 'deepseek', name: 'DeepSeek', models: [{ id: 'v3.2', name: 'V3.2' }] }],
@@ -404,8 +407,10 @@ function fakeModelController(): {
 test('model-catalog is answered with the host catalog over real HTTP when the controller is wired', async () => {
   const port = freshPort(42_400)
   const credentialsPath = tempCredentialsPath()
+  const fake = fakeModelController()
   const { teardown } = install('127.0.0.1', port, credentialsPath, {
-    sessionController: fakeModelController().controller,
+    sessionController: fake.controller,
+    modelController: fake.modelController,
   })
 
   try {
@@ -442,6 +447,7 @@ test('model-select reaches the controller and answers the normalized selection',
   const fake = fakeModelController()
   const { teardown } = install('127.0.0.1', port, credentialsPath, {
     sessionController: fake.controller,
+    modelController: fake.modelController,
   })
 
   try {

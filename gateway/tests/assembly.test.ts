@@ -59,12 +59,14 @@ function hostServices(): Record<string, unknown> {
     workspaceController: { create: async () => { throw new Error('workspace-controller not exercised here') } },
     sessionController: {
       async selectModel(request: unknown) { void request; return { selected: {} } },
-      async modelCatalog() { return { groups: [], failures: [] } },
       async follow(request: unknown, signal: AbortSignal) {
         void request
         void signal.aborted
         return (async function* () {})()
       },
+    },
+    modelController: {
+      async catalog() { return { groups: [], failures: [] } },
     },
     typertGateway: {
       wireStream: {

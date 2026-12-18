@@ -257,14 +257,17 @@ test('workspacePortOver: the id the caller gives is the one the host receives', 
 // -- 模型通道的装配 -----------------------------------------------------------
 
 /**
- * 一个只带会话控制器（模型两面）的假宿主。
+ * 一个带 0.3 模型两面的假宿主。
  *
- * 这些判据守的是**装配那一行**：宿主的方法直接接上去、目录不重建、选择照旧翻码。
- * 从前这些住在 `upstream/model.ts` 的端口工厂里；目录改成转发之后工厂没有存在理由了
- * （它唯一的工作是裁字段），但这几条承诺仍然要有人守。
+ * 0.3.0-rc.3 起 `selectModel` 还在 `sessionController`，目录却搬到了 `modelController.catalog`；
+ * 两面不再同住一个对象。这些判据守的是**装配那一行**：宿主的方法直接接上去、目录不重建、
+ * 选择照旧翻码。
  */
-function hostWithModelController(controller: Record<string, unknown>) {
-  return { sessionController: controller } as never
+function hostWithModelController(
+  sessionController: Record<string, unknown>,
+  modelController: Record<string, unknown>,
+) {
+  return { sessionController, modelController } as never
 }
 
 const HOST_CATALOG = {
@@ -275,10 +278,10 @@ const HOST_CATALOG = {
 }
 
 test('modelChannelOver: the catalog goes out as the host gave it — routableProviders included', async () => {
-  const port = modelChannelOver(hostWithModelController({
-    async modelCatalog() { return HOST_CATALOG },
-    async selectModel() { return { selected: HOST_CATALOG.default } },
-  }))
+  const port = modelChannelOver(hostWithModelController(
+    { async selectModel() { return { selected: HOST_CATALOG.default } } },
+    { async catalog() { return HOST_CATALOG } },
+  ))
 
   assert.notEqual(port, undefined, '两面都在时必须接上')
   assert.deepEqual(await port!.catalog(), HOST_CATALOG,
@@ -286,25 +289,29 @@ test('modelChannelOver: the catalog goes out as the host gave it — routablePro
 })
 
 test('modelChannelOver: select maps the not-found family onto unknown-session', async () => {
-  const port = modelChannelOver(hostWithModelController({
-    async modelCatalog() { return HOST_CATALOG },
-    async selectModel() {
-      throw Object.assign(new Error('no session "s"'), { isDSHRemoteError: true, code: 'session/not-found' })
+  const port = modelChannelOver(hostWithModelController(
+    {
+      async selectModel() {
+        throw Object.assign(new Error('no session "s"'), { isDSHRemoteError: true, code: 'session/not-found' })
+      },
     },
-  }))
+    { async catalog() { return HOST_CATALOG } },
+  ))
 
   assert.deepEqual(await port!.select({ sessionId: 's', provider: 'deepseek', model: 'deepseek-chat' }),
     { ok: false, code: 'unknown-session', message: 'no session "s"' })
 })
 
 test('modelChannelOver: select keeps the upstream model-unavailable code', async () => {
-  const port = modelChannelOver(hostWithModelController({
-    async modelCatalog() { return HOST_CATALOG },
-    async selectModel() {
-      throw Object.assign(new Error('no adapter serves provider "x"'),
-        { isDSHRemoteError: true, code: 'session/model-unavailable' })
+  const port = modelChannelOver(hostWithModelController(
+    {
+      async selectModel() {
+        throw Object.assign(new Error('no adapter serves provider "x"'),
+          { isDSHRemoteError: true, code: 'session/model-unavailable' })
+      },
     },
-  }))
+    { async catalog() { return HOST_CATALOG } },
+  ))
 
   assert.deepEqual(await port!.select({ sessionId: 's', provider: 'x', model: 'm' }),
     { ok: false, code: 'session/model-unavailable', message: 'no adapter serves provider "x"' })
@@ -313,12 +320,11 @@ test('modelChannelOver: select keeps the upstream model-unavailable code', async
 test('modelChannelOver: a drifted parameter list warns at assembly instead of feeding garbage', async () => {
   // 上游把 `request` 改名或加了一个形参。适配仍要建起来 —— 那条 warn 才是机制。
   const drifted = {
-    async modelCatalog() { return HOST_CATALOG },
     async selectModel(_session: unknown, _request: unknown) { return { selected: HOST_CATALOG.default } },
   }
 
   const captured = await captureRefusals(async () => {
-    await modelChannelOver(hostWithModelController(drifted))!
+    await modelChannelOver(hostWithModelController(drifted, { async catalog() { return HOST_CATALOG } }))!
       .select({ sessionId: 's', provider: 'deepseek', model: 'deepseek-chat' })
   })
 
@@ -327,5 +333,19 @@ test('modelChannelOver: a drifted parameter list warns at assembly instead of fe
 })
 
 test('modelChannelOver: no model face means no port — callers refuse instead of crashing', () => {
-  assert.equal(modelChannelOver(hostWithModelController({})), undefined)
+  assert.equal(modelChannelOver(hostWithModelController({}, {})), undefined)
+})
+
+test('modelChannelOver: on 0.3 the catalog comes from modelController, not sessionController', async () => {
+  const port = modelChannelOver(hostWithModelController(
+    { async selectModel() { return { selected: HOST_CATALOG.default } } },
+    { async catalog() { return HOST_CATALOG } },
+  ))
+  assert.deepEqual(await port!.catalog(), HOST_CATALOG)
+
+  // 旧位置只剩 catalog 也不能接上：两面必须各在 0.3 的宿主上。
+  assert.equal(modelChannelOver(hostWithModelController(
+    { async modelCatalog() { return HOST_CATALOG } },
+    {},
+  )), undefined)
 })

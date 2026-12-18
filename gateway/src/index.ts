@@ -56,6 +56,9 @@ export const inject = [
   // follow 流：把控制器的 follow 泵到 WS 通道。
   // 仅 web-app bundle 提供。
   'sessionController',
+  // 模型目录面：0.3.0-rc.3 起 modelCatalog 从 sessionController 搬到了
+  // modelController.catalog；selectModel 仍在 sessionController。
+  'modelController',
   // approval 中继：网关的 `$events` 流是远程客户端接收并应答
   // approval waterfall 请求的通路。
   'typertGateway',

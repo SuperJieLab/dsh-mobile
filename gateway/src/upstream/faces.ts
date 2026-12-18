@@ -225,39 +225,40 @@ interface SessionCreateControllerLike {
 }
 
 /**
- * 协议层眼中的模型通道，建立在会话控制器上。
+ * 协议层眼中的模型通道，由两面组成：`sessionController.selectModel` 与
+ * `modelController.catalog`（DSH 0.3.0-rc.3 起目录不在 sessionController 上）。
  * 缺席是组装层事实，因此在组装时宣布，之后这些操作
  * 以 `internal-error` 信封应答 —— 手机绝不能把「本应拒答」看成死连接。
  *
- * **目录是转发**：`modelCatalog()` 交出的就是线上形状（四个键，含 `routableProviders`），
- * 这里不重建它 —— 重建一次就会漏一格，而漏掉不会编译失败。
+ * **目录是转发**：`modelController.catalog()` 交出的就是线上形状（四个键，含
+ * `routableProviders`），这里不重建它 —— 重建一次就会漏一格，而漏掉不会编译失败。
  *
  * **选择要翻码**：上游的 not-found 是 `unknown-session`，`session/model-unavailable`
  * 原码透传（「换一个模型或修凭证」与「载荷畸形」是两种补救）。
  */
 export function modelChannelOver(ctx: HostContext): ModelPort | undefined {
-  const controller = ctx.sessionController as unknown as Partial<ModelControllerLike> | undefined
+  const controller = ctx.sessionController as unknown as Partial<ModelSelectControllerLike> | undefined
+  const catalogController = ctx.modelController as unknown as Partial<ModelCatalogControllerLike> | undefined
   if (
     controller === undefined ||
     typeof controller.selectModel !== 'function' ||
-    typeof controller.modelCatalog !== 'function'
+    catalogController === undefined ||
+    typeof catalogController.catalog !== 'function'
   ) {
-    log.warn('sessionController has no model face — model-catalog/model-select will refuse as internal-error')
+    log.warn('model faces missing — session/modelCatalog/session/selectModel will refuse as internal-error')
     return undefined
   }
-  const readable = controller as ModelControllerLike
+  const readable = controller as ModelSelectControllerLike
+  const readableCatalog = catalogController as ModelCatalogControllerLike
   // 组装期签名检查：两个成员都按位置调用，形参表变了要在启动时出声，
   // 而不是第一次点模型时。
-  for (const [member, expected] of [
-    ['selectModel', ['request']],
-    ['modelCatalog', []],
-  ] as const) {
-    const note = signatureNoteOf(readable, member, expected)
-    if (note !== undefined) log.warn('model channel: calling positionally', { note })
-  }
+  const selectNote = signatureNoteOf(readable, 'selectModel', ['request'])
+  if (selectNote !== undefined) log.warn('model channel: calling positionally', { note: selectNote })
+  const catalogNote = signatureNoteOf(readableCatalog, 'catalog', [])
+  if (catalogNote !== undefined) log.warn('model channel: calling positionally', { note: catalogNote })
 
   return {
-    catalog: () => readable.modelCatalog(),
+    catalog: () => readableCatalog.catalog(),
     async select(request) {
       try {
         const answer = await readable.selectModel({ ...request })
@@ -275,15 +276,19 @@ export function modelChannelOver(ctx: HostContext): ModelPort | undefined {
   }
 }
 
-/** 本模块用到的 `ctx.sessionController` 模型两面 —— 签名与运行时逐字一致。 */
-interface ModelControllerLike {
+/** 本模块用到的 `ctx.sessionController.selectModel` —— 签名与运行时逐字一致。 */
+interface ModelSelectControllerLike {
   selectModel(request: {
     sessionId: string
     provider: string
     model: string
     reasoningEffort?: string
   }): Promise<{ selected: ModelSelection }>
-  modelCatalog(): Promise<ModelCatalog>
+}
+
+/** 本模块用到的 `ctx.modelController.catalog`（0.3.0-rc.3 的目录面）。 */
+interface ModelCatalogControllerLike {
+  catalog(): Promise<ModelCatalog>
 }
 
 /**
