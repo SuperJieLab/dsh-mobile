@@ -228,4 +228,25 @@ test('readSnapshotWithAddresses carries candidates for non-listening states too'
     { host: '100.64.1.2', kind: 'tailscale' },
     { host: '127.0.0.1', kind: 'loopback' },
   ])
+
+  const failedBind = new ListenerStatus('127.0.0.1', 3081)
+  failedBind.onGiveUp(errno('EACCES'), 2)
+  const failedBindSnapshot = readSnapshotWithAddresses(failedBind, () => ['192.168.1.5'])
+  assert.equal(failedBindSnapshot?.version, 2)
+  assert.equal(failedBindSnapshot?.state, 'failed')
+  assert.deepEqual(failedBindSnapshot?.candidates, [
+    { host: '192.168.1.5', kind: 'lan' },
+    { host: '127.0.0.1', kind: 'loopback' },
+  ])
+
+  const failedRuntime = new ListenerStatus('127.0.0.1', 3081)
+  failedRuntime.onListening(1)
+  failedRuntime.onFailureAfterListening(errno('ECONNRESET', 'listener error'))
+  const failedRuntimeSnapshot = readSnapshotWithAddresses(failedRuntime, () => ['192.168.1.5'])
+  assert.equal(failedRuntimeSnapshot?.version, 2)
+  assert.equal(failedRuntimeSnapshot?.state, 'failed')
+  assert.deepEqual(failedRuntimeSnapshot?.candidates, [
+    { host: '192.168.1.5', kind: 'lan' },
+    { host: '127.0.0.1', kind: 'loopback' },
+  ])
 })
