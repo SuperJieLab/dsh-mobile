@@ -68,6 +68,12 @@ function hostServices(): Record<string, unknown> {
     modelController: {
       async catalog() { return { groups: [], failures: [] } },
     },
+    // webServer is optional for the gateway: the routes are registered only when it is
+    // present (scoped ctx.inject). Providing a minimal one lets the scoped child resolve
+    // and also exercises the registration path in a real Cordis context.
+    webServer: {
+      register: () => () => {},
+    },
     typertGateway: {
       wireStream: {
         async open(endpoint: string, payload: unknown, uplink: AsyncIterable<unknown>, peer: { signal: AbortSignal }, signal: AbortSignal) {

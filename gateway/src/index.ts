@@ -35,6 +35,8 @@ import { ForwardedEvents } from './upstream/remote-events.ts'
 import { createLogger, LogModule, startResourceSampler } from './log.ts'
 import { bindWithRetry } from './listen.ts'
 import { ListenerStatus, normalizeHost } from './desktop/listener-status.ts'
+import { appUrlsFor } from './desktop/addresses.ts'
+import { registerStatusRoute } from './desktop/status-route.ts'
 
 const log = createLogger(LogModule.main)
 
@@ -109,6 +111,11 @@ export function apply(ctx: HostContext, config: Config = {}): void {
   const host = normalizeHost(config.host)
   const port = config.port ?? DEFAULT_PORT
   const listenerStatus = new ListenerStatus(host, port)
+  const readSnapshot = () => {
+    const snapshot = listenerStatus.snapshot()
+    if (snapshot === null || snapshot.state !== 'listening') return snapshot
+    return listenerStatus.snapshot(appUrlsFor(snapshot.host ?? '', port))
+  }
   // 两条读路径都是**转发**：列表给 `session/list`，一页历史给 `session/page`。
   // 网关不读日志 —— 那份「哪些记录算一页」的规则归宿主，抄一份在它改规则时不会红。
   const sessionPort: SessionPort = {
@@ -237,7 +244,9 @@ export function apply(ctx: HostContext, config: Config = {}): void {
       server.closeAllConnections()
       server.close()
     }
-  }, 'dsh-mobile-gateway.listener')
+    }, 'dsh-mobile-gateway.listener')
+
+  registerStatusRoute(ctx, readSnapshot)
 }
 
 /**

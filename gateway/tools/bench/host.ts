@@ -27,6 +27,7 @@ export const REQUIRED_FACES = [
   // 列表**不**需要 `sessionQuery`：`session/list` 是转发宿主的 `list`，网关不再自己拼行。
   'workspaceController',
   'sessionController',
+  'modelController',
   'typertGateway',
   'connection',
 ] as const
@@ -66,6 +67,15 @@ export function defaultBenchFaces(): Record<string, unknown> {
     sessions: { get: () => undefined },
     agents: { get: () => undefined },
     sessionController: idleFollowController,
+    // 0.3.0-rc.3 的目录面：selectModel 仍在 sessionController，catalog 在这里。
+    modelController: {
+      catalog: async () => ({
+        default: { provider: 'bench', model: 'bench' },
+        routableProviders: [],
+        groups: [],
+        failures: [],
+      }),
+    },
     // 工作空间：两条写面 + 组流。组流给一份空 baseline 后挂住，与 follow 源同形 ——
     // 压测关心的是「流开得起来、帧发得出去」，不是组里有什么。
     workspaceController: {
@@ -160,6 +170,9 @@ export async function installBench(
     apply(
       {
         effect: (fn: () => () => void) => { cleanups.push(fn()) },
+        // scoped ctx.inject is part of the real Cordis context. This fixture has no
+        // webServer: the child stays unresolved and must not block the listener.
+        inject: () => undefined,
         ...faces,
       } as never,
       { host: '127.0.0.1', port, credentialsPath, deviceTokenSeed: 'bench-device-token', ...config } as never,

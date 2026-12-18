@@ -97,6 +97,9 @@ function install(
   apply(
     strictContext({
       effect: (fn: () => () => void) => { cleanup = fn() },
+      // scoped inject is part of Cordis's core. This fixture has no webServer: registerStatusRoute
+      // arms its optional child but it must never call back — the gateway must not depend on it.
+      inject: () => undefined,
       /** The in-process Peer source the relay resolves once at assembly (R11) —
        * upstream's `connection.createPeer`, mirrored after
        * `dsh-client-connection/lib/types/rpc-host.d.ts:40-44`. Ahead of `services`
