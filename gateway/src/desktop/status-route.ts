@@ -15,7 +15,8 @@ import type { HostContext } from '../upstream/faces.ts'
 
 export const STATUS_PATH = '/dsh-mobile/status'
 
-export interface StatusWebServer {
+/** 两条 DSH Desktop 同源路由共用的 webServer 窄接口。 */
+export interface DesktopWebServer {
   register(route: {
     kind: 'exact'
     path: string
@@ -32,7 +33,7 @@ type ReadSnapshot = () => ListenerSnapshot | null
  */
 export function registerStatusRoute(ctx: HostContext, readSnapshot: ReadSnapshot): void {
   ctx.inject(['webServer'], scope => {
-    const webServer = (scope as unknown as { webServer?: StatusWebServer }).webServer
+    const webServer = (scope as unknown as { webServer?: DesktopWebServer }).webServer
     if (webServer === undefined || typeof webServer.register !== 'function') return
     scope.effect(() => webServer.register({
       kind: 'exact',

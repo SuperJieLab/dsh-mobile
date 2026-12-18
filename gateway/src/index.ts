@@ -41,6 +41,7 @@ import { bindWithRetry } from './listen.ts'
 import { ListenerStatus, normalizeHost } from './desktop/listener-status.ts'
 import { readSnapshotWithAddresses } from './desktop/addresses.ts'
 import { registerStatusRoute } from './desktop/status-route.ts'
+import { registerConfigRoute } from './desktop/config-route.ts'
 
 const log = createLogger(LogModule.main)
 
@@ -247,6 +248,7 @@ export function apply(ctx: HostContext, config: Config = {}): void {
     }, 'dsh-mobile-gateway.listener')
 
   registerStatusRoute(ctx, readSnapshot)
+  registerConfigRoute(ctx)
 }
 
 /**

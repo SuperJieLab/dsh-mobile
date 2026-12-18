@@ -4,7 +4,7 @@ import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 
 import { ListenerStatus } from '../../src/desktop/listener-status.ts'
-import { registerStatusRoute, STATUS_PATH, type StatusWebServer } from '../../src/desktop/status-route.ts'
+import { registerStatusRoute, STATUS_PATH, type DesktopWebServer } from '../../src/desktop/status-route.ts'
 
 interface Route {
   kind: string
@@ -13,7 +13,7 @@ interface Route {
   handler: (req: unknown, res: unknown) => void | Promise<void>
 }
 
-function fakeWebServer(): { server: StatusWebServer; routes: Route[]; registrations: number } {
+function fakeWebServer(): { server: DesktopWebServer; routes: Route[]; registrations: number } {
   const routes: Route[] = []
   let registrations = 0
   const server = {
@@ -27,7 +27,7 @@ function fakeWebServer(): { server: StatusWebServer; routes: Route[]; registrati
       }
     },
   }
-  return { server: server as unknown as StatusWebServer, routes, get registrations() { return registrations } }
+  return { server: server as unknown as DesktopWebServer, routes, get registrations() { return registrations } }
 }
 
 /** The webServer is provided after our call; Cordis must call the scoped inject then. */
