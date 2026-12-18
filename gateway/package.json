@@ -8,14 +8,23 @@
   "description": "Mac-side DSH plugin: exposes DSH session state to the dsh-mobile iPhone client",
   "type": "module",
   "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./client/index.js"
+  },
   "files": [
     "src",
+    "client",
     "cordis.patch.yml"
   ],
   "license": "MIT",
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true
     }
   },
   "scripts": {
