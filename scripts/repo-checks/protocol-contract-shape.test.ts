@@ -12,7 +12,7 @@
  * `dev/` 不进 git：干净 clone 上没有它。所以文件不在时跳过（并在跳过时明说），
  * 否则判据在 CI 上只会抛 ENOENT。
  *
- * Run: node --test tests/protocol/contract-shape.test.ts
+ * Run: node --test scripts/repo-checks/protocol-contract-shape.test.ts
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

@@ -54,8 +54,9 @@ function markerOf(line: string): 'start' | 'end' | 'line' | null {
   return match[1].length > 0 ? 'line' : null
 }
 
-function scanDocs(files: string[], rules: Rule[]): string[] {
+function scanDocs(files: string[], rules: Rule[]): { hits: string[]; exempted: string[] } {
   const hits: string[] = []
+  const exempted: string[] = []
   for (const file of files) {
     const rel = relative(ROOT, file)
     let blockOpenAt = 0
@@ -69,7 +70,10 @@ function scanDocs(files: string[], rules: Rule[]): string[] {
         blockOpenAt = index + 1
         return
       }
-      if (marker === 'line') return
+      if (marker === 'line') {
+        exempted.push(`${rel}:${index + 1}`)
+        return
+      }
       if (blockOpenAt > 0) return
       for (const rule of rules) {
         if (rule.re.test(line)) {
@@ -82,7 +86,7 @@ function scanDocs(files: string[], rules: Rule[]): string[] {
       hits.push(`${rel}:${blockOpenAt}  terms-ok:start 没有配对的 :end —— 从这里到文件末尾被跳过`)
     }
   }
-  return hits
+  return { hits, exempted }
 }
 
 test('术语回潮检查：dev/ 活文档里不出现已退役的写法', () => {
@@ -94,7 +98,8 @@ test('术语回潮检查：dev/ 活文档里不出现已退役的写法', () => 
   const missing = DOCS.filter((d) => !existsSync(join(ROOT, d)))
   assert.equal(missing.length, 0, `dev/ 在，但缺这几份活文档（工作区残缺）：${missing.join('、')}`)
   const files = DOCS.map((d) => join(ROOT, d))
-  const hits = scanDocs(files, loadRules())
+  const { hits, exempted } = scanDocs(files, loadRules())
+  if (exempted.length) console.warn(`ℹ️ 行内豁免 ${exempted.length} 处：${exempted.join('、')}`)
   assert.equal(hits.length, 0, `发现已退役的写法（改成建议列里的说法）：\n${hits.join('\n')}`)
 })
 

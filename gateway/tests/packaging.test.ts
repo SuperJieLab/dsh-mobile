@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -33,10 +33,22 @@ interface Manifest {
     bundle?: { patch?: string }
     client?: { platform?: string; immediately?: boolean }
   }
+  scripts?: Record<string, string>
 }
 
 function manifest(): Manifest {
   return JSON.parse(readFileSync(MANIFEST, 'utf8')) as Manifest
+}
+
+/** 解析到包内，且拒绝绝对路径、`..` 段与逃出包根的路径。返回解析后的绝对路径。 */
+function insidePackage(target: string): string {
+  assert.equal(isAbsolute(target), false, `不能是绝对路径：${target}`)
+  assert.equal(target.split(/[\\/]/).includes('..'), false, `不能含 .. 段：${target}`)
+  const absolute = resolve(PACKAGE_ROOT, target)
+  const rel = relative(PACKAGE_ROOT, absolute)
+  assert.ok(rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel),
+    `路径逃出包根：${target}`)
+  return absolute
 }
 
 test('build emits a JavaScript entry that Node can import', async () => {
@@ -80,20 +92,26 @@ test('entries, exports, files and the patch row all resolve inside the package',
     './icon': './icon.svg',
   })
   for (const [subpath, target] of Object.entries(pkg.exports ?? {})) {
+    assert.ok(target.startsWith('./'), `${subpath} 的导出不是包内相对路径：${target}`)
     if (target.includes('*')) {
       assert.equal(target, './locale/*.json')
+      insidePackage(target)
       continue
     }
-    assert.ok(target.startsWith('./'), `${subpath} 的导出不是包内相对路径：${target}`)
-    assert.equal(existsSync(resolve(PACKAGE_ROOT, target)), true, `${subpath} 指向的文件不存在：${target}`)
+    assert.equal(existsSync(insidePackage(target)), true, `${subpath} 指向的文件不存在：${target}`)
   }
-  assert.ok(Array.isArray(pkg.files))
-  for (const required of ['dist', 'client', 'cordis.patch.yml', 'locale/*.json', 'icon.svg']) {
-    assert.ok(pkg.files?.includes(required), `files 缺 ${required}`)
+  assert.deepEqual(pkg.files, ['dist', 'client', 'cordis.patch.yml', 'locale/*.json', 'icon.svg'])
+  for (const entry of pkg.files ?? []) {
+    if (entry.includes('*')) {
+      assert.equal(entry, 'locale/*.json')
+      insidePackage(entry)
+      continue
+    }
+    assert.equal(existsSync(insidePackage(entry)), true, `files 条目不存在：${entry}`)
   }
-  for (const forbidden of ['src', 'tests', 'tools']) {
-    assert.equal(pkg.files?.includes(forbidden), false, `files 不应包含 ${forbidden}`)
-  }
+  assert.equal(pkg.scripts?.build, 'tsc -p tsconfig.build.json')
+  assert.equal(pkg.scripts?.prepack, 'npm run build')
+  assert.match(pkg.scripts?.test ?? '', /npm run build/, 'test 脚本必须包含构建，避免测到旧 dist')
   assert.equal(pkg.dsh?.bundle?.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh?.client?.platform, 'web')
   assert.equal(pkg.dsh?.client?.immediately, true)
