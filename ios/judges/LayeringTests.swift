@@ -22,7 +22,7 @@ final class LayeringTests: XCTestCase {
     // MARK: - 路径
 
     private var featuresRoot: URL {
-        URL(fileURLWithPath: #filePath)
+        judgeSourceURL(#filePath)
             .deletingLastPathComponent()   // ios/judges/
             .deletingLastPathComponent()   // ios/
             .appendingPathComponent("Sources")
@@ -30,7 +30,7 @@ final class LayeringTests: XCTestCase {
     }
 
     private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath)
+        judgeSourceURL(#filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Sources")

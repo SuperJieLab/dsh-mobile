@@ -15,7 +15,7 @@ import XCTest
 final class TermsTests: XCTestCase {
     /// ios 根：`<ios>/judges/TermsTests.swift` 向上两级（不依赖仓库根或父目录名）。
     private var iosRoot: URL {
-        URL(fileURLWithPath: #filePath)
+        judgeSourceURL(#filePath)
             .deletingLastPathComponent()   // ios/judges/
             .deletingLastPathComponent()   // ios/
     }

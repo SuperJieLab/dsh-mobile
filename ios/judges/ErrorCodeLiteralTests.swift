@@ -93,7 +93,7 @@ final class ErrorCodeLiteralTests: XCTestCase {
     // MARK: - 路径与扫描
 
     private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath)
+        judgeSourceURL(#filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .appendingPathComponent("Sources")

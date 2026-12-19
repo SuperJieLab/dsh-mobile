@@ -14,7 +14,7 @@ import XCTest
 final class SignalShapeTests: XCTestCase {
 
     private var sourcesRoot: URL {
-        URL(fileURLWithPath: #filePath)
+        judgeSourceURL(#filePath)
             .deletingLastPathComponent()   // ios/judges/
             .deletingLastPathComponent()   // ios/
             .appendingPathComponent("Sources")

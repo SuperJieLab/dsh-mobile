@@ -20,7 +20,7 @@ final class CommentDisciplineTests: XCTestCase {
     // MARK: - 读源码与短语表
 
     private var iosRoot: URL {
-        URL(fileURLWithPath: #filePath)
+        judgeSourceURL(#filePath)
             .deletingLastPathComponent() // ios/judges/
             .deletingLastPathComponent() // ios/
     }

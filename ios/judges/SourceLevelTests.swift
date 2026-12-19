@@ -14,7 +14,7 @@ import XCTest
 final class SourceLevelTests: XCTestCase {
 
     private var iosRoot: URL {
-        URL(fileURLWithPath: #filePath)
+        judgeSourceURL(#filePath)
             .deletingLastPathComponent() // judges/
             .deletingLastPathComponent() // ios/
     }
