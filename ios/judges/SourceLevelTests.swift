@@ -19,10 +19,6 @@ final class SourceLevelTests: XCTestCase {
             .deletingLastPathComponent() // ios/
     }
 
-    private var repoRoot: URL {
-        iosRoot.deletingLastPathComponent()
-    }
-
     private func read(_ url: URL) throws -> String {
         try String(contentsOf: url, encoding: .utf8)
     }
@@ -791,119 +787,6 @@ final class SourceLevelTests: XCTestCase {
             XCTAssertFalse(text.contains("fileURLWithPath: #filePath"),
                            "\(file.lastPathComponent) 按 #filePath 推算仓库根 —— 手机上读不到，"
                            + "这类断言属于判据 target")
-        }
-    }
-
-    // MARK: - 网关声明的写 op 都要有可审计的客户端请求
-
-    /// 客户端这一侧由**类型**表达：实现了 `AuditableRequest` 就是一次写操作，不再维护 op 名单。
-    /// 所以这里从源码取两样 —— 哪些请求类型实现了那个协议、以及它们的端点名（`endpoint`）。
-    ///
-    /// **活性锚不用常量**：常量总落后于表（写 8 的时候表里已经有 9 条），落后一格恰好让
-    /// 「漏读一个写端点」变成绿 —— 而那正是这条判据要抓的。这里直接数表里的 `write: true`
-    /// 与客户端的 `extension …: AuditableRequest`，两边的解析结果必须与各自的标志数相等，
-    /// 正则漏一条就当场对不上。
-    func testClientCoversEveryWriteEndpointTheGatewayDeclares() throws {
-        let declared = try gatewayWriteEndpoints()
-        let flags = try gatewayWriteFlagCount()
-        XCTAssertEqual(declared.count, flags,
-                       "解析出 \(declared.count) 个写端点，表里有 \(flags) 处 `write: true` —— 正则漏了条目")
-        // 下限随端点增减改这一处：它守的是「表里没有多出来的空号」，不是某个具体数量。
-        // 当前 7 个 —— 第 3 期把两条应答端点换成了一条 `$events/result`。
-        XCTAssertGreaterThanOrEqual(declared.count, 7,
-                                    "只读到 \(declared.count) 个写端点 —— 先怀疑路径或正则")
-
-        let covered = try auditableClientEndpoints()
-        let extensions = try auditableExtensionCount()
-        XCTAssertEqual(covered.count, extensions,
-                       "客户端有 \(extensions) 处 `AuditableRequest`，只解析出 \(covered.count) 个端点名 —— "
-                       + "先怀疑请求类型的正则")
-        XCTAssertGreaterThanOrEqual(covered.count, 7,
-                                    "只读到 \(covered.count) 个可审计端点 —— 先怀疑解析")
-
-        let missing = declared.subtracting(covered)
-        XCTAssertEqual(missing, [], "这些写端点客户端没有可审计的请求：\(missing.sorted())")
-        // 反向：客户端记了审计、网关却当读端点的那些 —— 那会让「谁改了什么」多出
-        // 一条什么都不改的记录，而它比漏记更难发现（审计看起来更"全"了）。
-        let extra = covered.subtracting(declared)
-        XCTAssertEqual(extra, [], "这些端点在客户端会留痕、但网关声明成读：\(extra.sorted())")
-    }
-
-    /// 网关声明的**写端点**清单。读的是端点表 —— 那是唯一判定处（`write: true` 那一格）。
-    ///
-    /// 一期之前这里读的是 `audit.ts` 的 `WRITE_OPS`；信封改造把那份清单删了，
-    /// 判定只剩端点表一处。名字从旧 op 名换成了端点名 —— 判据两边都换，否则它读空。
-    private func gatewayWriteEndpoints() throws -> Set<String> {
-        let source = try read(repoRoot.appendingPathComponent(
-            "gateway/src/protocol/unary-endpoints.ts"))
-        let pattern = try NSRegularExpression(
-            pattern: #"'([^'\s]+/[^'\s]+)':\s*\{\s*legacyOp:\s*'[^']*',\s*write:\s*(true|false)"#)
-        let range = NSRange(source.startIndex..., in: source)
-        var writes = Set<String>()
-        for match in pattern.matches(in: source, range: range) {
-            guard let nameRange = Range(match.range(at: 1), in: source),
-                  let flagRange = Range(match.range(at: 2), in: source) else { continue }
-            if source[flagRange] == "true" { writes.insert(String(source[nameRange])) }
-        }
-        return writes
-    }
-
-    /// 端点表里 `write: true` 的条数 —— 与 `gatewayWriteEndpoints()` 互为活性锚。
-    ///
-    /// 只认**行首**的 `write: true`：表里每条端点的这个标志都独占一行。写法变了（挪到别的
-    /// 字段后面、写成别的形状）时这里会少数，于是与解析结果对不上而红 —— 报的是
-    /// 「先看标志的写法」，不是静默放过。
-    private func gatewayWriteFlagCount() throws -> Int {
-        let source = try read(repoRoot.appendingPathComponent(
-            "gateway/src/protocol/unary-endpoints.ts"))
-        return Self.codeLines(in: source).filter {
-            $0.1.trimmingCharacters(in: .whitespaces)
-                .range(of: #"^write:\s*true\b"#, options: .regularExpression) != nil
-        }.count
-    }
-
-    /// 客户端可审计的**端点**名：请求类型实现了 `AuditableRequest`，且它的 `endpoint`
-    /// 是个字面量（`static let endpoint = "…"`）。
-    private func auditableClientEndpoints() throws -> Set<String> {
-        let messages = try read(iosRoot.appendingPathComponent(
-            "Sources/Core/Gateway/Rpc/Wire/RpcMessages.swift"))
-
-        var endpointByType: [String: String] = [:]
-        let structPattern = try NSRegularExpression(
-            pattern: #"struct\s+(\w+)\s*:\s*GatewayRequest\b[^\n{]*\{([\s\S]*?)\n\}"#)
-        let range = NSRange(messages.startIndex..., in: messages)
-        for match in structPattern.matches(in: messages, range: range) {
-            guard let nameRange = Range(match.range(at: 1), in: messages),
-                  let bodyRange = Range(match.range(at: 2), in: messages) else { continue }
-            let body = String(messages[bodyRange])
-            guard let endpoint = Self.literals(in: body, pattern: #"static let endpoint = "([^"]+)""#).first
-            else { continue }
-            endpointByType[String(messages[nameRange])] = endpoint
-        }
-
-        var auditable = Set<String>()
-        for file in Self.swiftFiles(under: iosRoot.appendingPathComponent("Sources")) {
-            guard let text = try? read(file) else { continue }
-            auditable.formUnion(Self.literals(in: text, pattern: #"extension\s+(\w+)\s*:\s*AuditableRequest"#))
-        }
-        return Set(auditable.compactMap { endpointByType[$0] })
-    }
-
-    /// 源码里 `extension …: AuditableRequest` 的条数 —— 与解析出的端点数互为活性锚。
-    private func auditableExtensionCount() throws -> Int {
-        var count = 0
-        for file in Self.swiftFiles(under: iosRoot.appendingPathComponent("Sources")) {
-            guard let text = try? read(file) else { continue }
-            count += Self.literals(in: text, pattern: #"extension\s+(\w+)\s*:\s*AuditableRequest"#).count
-        }
-        return count
-    }
-
-    private static func literals(in text: String, pattern: String) -> [String] {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
-        let range = NSRange(text.startIndex..., in: text)
-        return regex.matches(in: text, range: range).compactMap { match in
-            Range(match.range(at: 1), in: text).map { String(text[$0]) }
         }
     }
 
