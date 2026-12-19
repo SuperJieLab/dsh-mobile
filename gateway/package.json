@@ -1,23 +1,45 @@
 {
-  "name": "dsh-mobile-gateway",
+  "name": "@superjielab/dsh-mobile-gateway",
   "version": "0.2.0",
-  "engines": {
-    "node": "^22.19.0 || >=24.0.0"
-  },
-  "private": true,
   "description": "Mac-side DSH plugin: exposes DSH session state to the dsh-mobile iPhone client",
+  "license": "MIT",
+  "author": "SuperJieLab",
+  "homepage": "https://github.com/SuperJieLab/dsh-mobile/tree/main/gateway",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SuperJieLab/dsh-mobile.git",
+    "directory": "gateway"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "dsh-mobile"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": "0.3.0-rc.3"
+  },
+  "private": false,
   "type": "module",
-  "main": "src/index.ts",
+  "main": "dist/index.js",
   "exports": {
-    ".": "./src/index.ts",
-    "./client": "./client/index.js"
+    ".": "./dist/index.js",
+    "./client": "./client/index.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
   "files": [
-    "src",
+    "dist",
     "client",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg"
   ],
-  "license": "MIT",
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

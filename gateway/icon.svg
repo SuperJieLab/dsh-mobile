@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="DSH Mobile gateway">
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="#1f6feb"/>
+  <rect x="21" y="12" width="22" height="40" rx="5" fill="none" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="32" cy="45" r="2" fill="#ffffff"/>
+  <path d="M16 27c-4 3-4 7 0 10M48 27c4 3 4 7 0 10" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
+</svg>

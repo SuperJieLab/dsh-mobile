@@ -9,7 +9,7 @@
 # whichever patch file they came from (`anchorInsertedPluginNames`,
 # `packages/boot/app-boot/src/index.ts`), so:
 #
-#   · here, `./src/index.ts` always lands inside this package — wherever the
+#   · here, `./dist/index.js` always lands inside this package — wherever the
 #     package is installed. This file therefore carries no absolute path.
 #   · in `$DSH_HOME/profiles/<name>/cordis.patch.yml`, a relative path would be
 #     anchored to the profile directory instead, and silently point nowhere.
@@ -17,4 +17,4 @@
 # `id` is the row's name in the composed tree; other layers can target it.
 - insert:
     - id: dsh-mobile-gateway
-      name: ./src/index.ts
+      name: ./dist/index.js
