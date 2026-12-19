@@ -13,8 +13,8 @@
 # Usage: ios/scripts/build-tailscale-kit.sh   (outputs to ios/Vendor/TailscaleKit/)
 set -eu
 
-REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-OUT_DIR="$REPO_ROOT/ios/Vendor/TailscaleKit"
+IOS_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT_DIR="$IOS_ROOT/Vendor/TailscaleKit"
 
 GO_VERSION=1.25.5
 GO_ROOT="$HOME/sdks/go/$GO_VERSION"
@@ -34,7 +34,7 @@ if [ ! -x "$GO_ROOT/bin/go" ]; then
   rm -rf "$EXTRACT" "$TAR"
 fi
 export PATH="$GO_ROOT/bin:$PATH"
-export GOPATH="$REPO_ROOT/ios/.build/gopath"  # inside the workspace: sandbox-writable and repo-local
+export GOPATH="$IOS_ROOT/.build/gopath"  # inside the workspace: sandbox-writable and project-local
 export GOTOOLCHAIN=local                   # never let go.mod auto-download a different toolchain
 export GOPROXY="${GOPROXY:-https://goproxy.cn,direct}"  # CN mirror; proxy.golang.org is unreachable from CN networks
 echo "==> go $(go version)"

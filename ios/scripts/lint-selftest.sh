@@ -11,7 +11,7 @@
 
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+IOS_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # 本机的 Bash 在沙箱里，Swift 的宏插件会被嵌套沙箱拦；CI 的 runner 没有那层，
 # 加上只会得到一条查不出原因的警告。与 `scripts/ci.sh` 同一口径。
@@ -20,7 +20,7 @@ if [[ -z "${CI:-}" ]]; then
   extra=(-Xfrontend -disable-sandbox)
 fi
 
-cd "$ROOT" || exit 2
+cd "$IOS_ROOT" || exit 2
 # `"${extra[@]+...}"` 而不是 `"${extra[@]}"`：macOS 自带 bash 3.2 在 `set -u` 下把空数组
 # 当成「未定义」而报 unbound variable —— 那正是「本机绿、CI 红」的形状（本机 CI 未设，数组非空）。
-exec xcrun swift ${extra[@]+"${extra[@]}"} "$ROOT/ios/scripts/lint-selftest/main.swift"
+exec xcrun swift ${extra[@]+"${extra[@]}"} "$IOS_ROOT/scripts/lint-selftest/main.swift"

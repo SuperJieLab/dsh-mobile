@@ -16,7 +16,7 @@ import XCTest
 final class MuxFrameFixtureTests: XCTestCase {
 
     /// 共守样本随测试包一起分发：手机上读不到仓库路径，所以工程里以**资源引用**把它指进
-    /// 测试包的 Resources 阶段（`project.pbxproj` 里 `path = "../contract/mux-frames.json"`）。
+    /// 测试包的 Resources 阶段（`project.pbxproj` 里 `path = "fixtures/mux-frames.json"`）。
     /// 加一条样本不动工程文件 —— 投递的是整份文件，与条数无关。
     private static var fixtureURL: URL? {
         Bundle(for: MuxFrameFixtureTests.self).url(forResource: "mux-frames", withExtension: "json")

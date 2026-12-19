@@ -40,7 +40,7 @@
 		BB00000000000000000000T3 /* DshMobileTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DshMobileTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC00000000000000000000F1 /* Config/Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Shared.xcconfig; sourceTree = "<group>"; };
 		DD00000000000000000000J2 /* DshMobileJudges.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DshMobileJudges.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		DD00000000000000000000JB /* mux-frames.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "mux-frames.json"; path = "../contract/mux-frames.json"; sourceTree = "<group>"; };
+		DD00000000000000000000JB /* mux-frames.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = "mux-frames.json"; path = "fixtures/mux-frames.json"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */

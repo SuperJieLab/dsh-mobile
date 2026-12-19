@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-/// 术语回潮检查 —— 扫 `ios/` 下三处源码目录，命中仓库根 `terms.txt` 的反模式即失败。
+/// 术语回潮检查 —— 扫 `ios/` 下三处源码目录，命中 `ios/terms.txt` 的反模式即失败。
 ///
 /// 词表与网关侧是同一份，结构上不可能漂移。表里还有一组自查样本（`expect-hit` /
 /// `expect-pass`）：加载后先跑一遍，**规则被改坏时这里先红**，不必等仓库真的回潮。
@@ -13,12 +13,11 @@ import XCTest
 /// 未闭合会让余下全文静默失明，所以每个文件扫完都会单独报一次并指出 `:start` 所在行。
 /// 豁免了什么会被打印出来：豁免应当可见，否则散文里写一句就能静默关掉一行。
 final class TermsTests: XCTestCase {
-    /// 仓库根：`<repo>/ios/judges/TermsTests.swift` 向上三级。
-    private var repoRoot: URL {
+    /// ios 根：`<ios>/judges/TermsTests.swift` 向上两级（不依赖仓库根或父目录名）。
+    private var iosRoot: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // ios/judges/
             .deletingLastPathComponent()   // ios/
-            .deletingLastPathComponent()   // <repo>
     }
 
     private struct Rule {
@@ -52,7 +51,7 @@ final class TermsTests: XCTestCase {
     }
 
     private func loadTable() throws -> (rules: [Rule], samples: [Sample]) {
-        let text = try String(contentsOf: repoRoot.appendingPathComponent("terms.txt"), encoding: .utf8)
+        let text = try String(contentsOf: iosRoot.appendingPathComponent("terms.txt"), encoding: .utf8)
         XCTAssertFalse(text.isEmpty, "terms.txt 是空的")
         var rules: [Rule] = []
         var samples: [Sample] = []
@@ -113,7 +112,7 @@ final class TermsTests: XCTestCase {
     /// 而 `xcodebuild -quiet` 会把测试进程的 stdout 也压掉。判据要求
     /// 「输出指出文件与行」，所以留一份可读的落盘报告 —— 文件名以 `.log` 结尾，已在
     /// `.gitignore` 里。
-    private var reportURL: URL { repoRoot.appendingPathComponent("ios/.terms-check.log") }
+    private var reportURL: URL { iosRoot.appendingPathComponent(".terms-check.log") }
 
     private func writeReport(_ lines: [String]) {
         let body = lines.joined(separator: "\n") + "\n"
@@ -129,7 +128,7 @@ final class TermsTests: XCTestCase {
         var hits: [String] = []
         var exempted: [String] = []
         for file in files {
-            let rel = file.path.replacingOccurrences(of: repoRoot.path + "/", with: "")
+            let rel = file.path.replacingOccurrences(of: iosRoot.path + "/", with: "")
             let contents = try String(contentsOf: file, encoding: .utf8)
             var blockOpenAt = 0
             // `whereSeparator: \.isNewline` 同时处理 LF 与 CRLF：`\r\n` 在 Swift 里是单个
@@ -187,9 +186,9 @@ final class TermsTests: XCTestCase {
             return
         }
 
-        let files = swiftFiles(under: repoRoot.appendingPathComponent("ios/Sources"))
-            + swiftFiles(under: repoRoot.appendingPathComponent("ios/tests"))
-            + swiftFiles(under: repoRoot.appendingPathComponent("ios/judges"))
+        let files = swiftFiles(under: iosRoot.appendingPathComponent("Sources"))
+            + swiftFiles(under: iosRoot.appendingPathComponent("tests"))
+            + swiftFiles(under: iosRoot.appendingPathComponent("judges"))
         // 扫到 0 个文件时 hits 也是空 —— 那会静默变绿，所以先断言扫到了东西。
         XCTAssertGreaterThan(files.count, 10, "只扫到 \(files.count) 个 Swift 文件 —— 路径推算错了？")
 
