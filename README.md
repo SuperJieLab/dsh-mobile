@@ -53,7 +53,7 @@
 | `gateway/` | dsh 侧的网关插件（TypeScript） |
 | `contract/` | 两端共同遵守的协议定义 |
 | `deploy/` | 自建控制面与证书的部署材料 |
-| `scripts/` | 两端的统一闸门（`ci.sh`）与可复现打包（`release.sh`） |
+| `scripts/` | 两端的统一闸门（`ci.sh`）；iOS 可复现归档在 `ios/scripts/release.sh` |
 | `install.sh` | 把插件注册进 dsh profile 的安装脚本 |
 
 ## 能力
