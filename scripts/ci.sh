@@ -87,13 +87,15 @@ run_gateway() {
   # 用 `[0-9][0-9]*` 而不是 `[0-9]\+`：BSD 与 toybox 的 sed 都不认 `\+`
   # （GNU 扩展），而它失败的方式是**静默回空**，看起来像「测试没跑起来」。
   local total fail
-  total=$(sed -n 's/^# tests \([0-9][0-9]*\)$/\1/p' "$log" | tail -1)
-  fail=$(sed -n 's/^# fail \([0-9][0-9]*\)$/\1/p' "$log" | tail -1)
+  # node:test 的尾巴有两种：重定向到文件时可能是 spec reporter（`ℹ tests N`），
+  # TTY/TAP 时是 `# tests N`；两种都认，否则成功的一轮会被当成「没跑起来」。
+  total=$(sed -n -e 's/^# tests \([0-9][0-9]*\)$/\1/p' -e 's/^ℹ tests \([0-9][0-9]*\)$/\1/p' "$log" | tail -1)
+  fail=$(sed -n -e 's/^# fail \([0-9][0-9]*\)$/\1/p' -e 's/^ℹ fail \([0-9][0-9]*\)$/\1/p' "$log" | tail -1)
 
   if [[ -z "$total" ]]; then
     # 闸门有三道（类型 → lint → 用例），任何一道拦住都会让 TAP 尾巴缺席。
     # 先分辨是哪一道 —— 三者的补救完全不同，混成一句「没跑出结果」等于让人从头查。
-    if grep -qE 'Found [0-9]+ warnings? and [0-9]+ errors?' "$log"; then
+    if grep -qE 'Found [1-9][0-9]* warnings? and [0-9]+ errors?|Found [0-9]+ warnings? and [1-9][0-9]* errors?' "$log"; then
       say "❌ 网关：lint 没过 —— 红的是闸门，不是判据"
       grep -E '^ *[x!] |Found [0-9]+' "$log" | head -20
       FAILED=1
