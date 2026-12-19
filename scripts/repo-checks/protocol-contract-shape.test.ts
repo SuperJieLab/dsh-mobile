@@ -20,9 +20,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { UNARY_ENDPOINT_NAMES } from '../../src/wire/unary.ts'
+import { UNARY_ENDPOINT_NAMES } from '../../gateway/src/wire/unary.ts'
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
+/** 仓库根：本文件在 `scripts/repo-checks/`，向上两级。 */
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const CONTRACT = join(ROOT, 'dev/contract/protocol.md')
 
 const read = (): string | undefined => (existsSync(CONTRACT) ? readFileSync(CONTRACT, 'utf8') : undefined)

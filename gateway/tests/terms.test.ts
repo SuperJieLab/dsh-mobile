@@ -1,10 +1,9 @@
 /**
- * 术语回潮检查 —— 扫网关源码、测试、工具与四份活文档，命中 `terms.txt` 里的
- * 反模式即失败。
+ * 术语回潮检查 —— 扫网关源码、测试与工具，命中包内 `terms.txt` 里的反模式即失败。
  *
- * 词表在仓库根（`terms.txt`），iOS 侧读同一份 ⇒ 结构上不可能漂移。表里还有一组
- * 「自查样本」（`expect-hit` / `expect-pass`）：加载后先跑一遍，**规则被改坏时这里先红**，
- * 不必等仓库真的回潮。
+ * 词表在包根 `terms.txt`（与仓库根 canonical 逐字节一致，由仓库级脚本核对）：
+ * 本测试只读包内，因此 `gateway/` 单独拷走到任意目录仍可运行。
+ * 依赖 `dev/` 的活文档扫查与契约端点段检查在仓库级 `scripts/repo-checks/terms.test.ts`。
  *
  * 只报不改：`承载` 按句意分两种写法（组网 / 传输），没有唯一解，自动替换正是期1 那 60 处
  * 误伤的来源。
@@ -13,14 +12,6 @@
  * 块**必须配对** —— 未闭合会让余下全文静默失明，所以扫描结束时会单独报错并指出 `:start`
  * 所在行。豁免了什么会被打印出来：豁免应当可见，否则「散文里写一句 terms-ok:」就能
  * 静默关掉一行而无人知道。
- *
- * `dev/` 不进 git：干净 clone 上没有私有工作区。**`dev/` 整个不存在**时跳过文档并告警；
- * 它在、但四份之中缺一份，则是工作区残缺，报错。
- *
- * **`docs/` 不在扫描面**（读者向的梳理与操作手册）。判据只读代码、测试与契约三样：叙事文档
- * 只能查「字符串在不在」，查不出「说法对不对」，于是它守的是拼写 —— 文档改个写法就红，而红的
- * 原因与代码无关。这类文档还常常不进 git，判据第一行就跳过，在 CI 上从不执行。文档与代码是否
- * 同步由复核判，不由断言判。
  *
  * Run: node --test tests/terms.test.ts
  */
@@ -31,11 +22,8 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 
-/** 仓库根：本文件在 `gateway/tests/`，向上两级。 */
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-
-/** 网关侧要扫的规范来源（`dev/features/*` 是过程留痕，不在范围内）。 */
-const DOCS = ['dev/PROJECT.md', 'dev/RULES.md', 'dev/ISSUES.md', 'dev/contract/protocol.md']
+/** 包根：本文件在 `gateway/tests/`，上一级即 `gateway/`。 */
+const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 type Rule = { word: string; re: RegExp; advice: string; reason: string }
 type Sample = { expect: 'hit' | 'pass'; text: string; line: number }
@@ -45,7 +33,7 @@ type Table = { rules: Rule[]; samples: Sample[] }
 const REGEXP_FLAGS = 'u'
 
 function loadTable(): Table {
-  const text = readFileSync(join(ROOT, 'terms.txt'), 'utf8')
+  const text = readFileSync(join(PACKAGE_ROOT, 'terms.txt'), 'utf8')
   const rules: Rule[] = []
   const samples: Sample[] = []
   text.split('\n').forEach((raw, index) => {
@@ -100,7 +88,7 @@ function scan(files: string[], rules: Rule[]): ScanResult {
   const hits: string[] = []
   const exempted: string[] = []
   for (const file of files) {
-    const rel = relative(ROOT, file)
+    const rel = relative(PACKAGE_ROOT, file)
     let blockOpenAt = 0
     readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
       const marker = markerOf(line)
@@ -131,7 +119,7 @@ function scan(files: string[], rules: Rule[]): ScanResult {
   return { hits, exempted }
 }
 
-test('术语回潮检查：网关源码、测试、工具与活文档里不出现已退役的写法', () => {
+test('术语回潮检查：网关源码、测试与工具里不出现已退役的写法', () => {
   const { rules, samples } = loadTable()
   assert.ok(rules.length > 0, 'terms.txt 里一条规则都没解析出来')
   assert.ok(samples.length > 0, 'terms.txt 里一条自查样本都没有 —— 规则被改坏时会静默全绿')
@@ -148,22 +136,10 @@ test('术语回潮检查：网关源码、测试、工具与活文档里不出�
   }
   assert.equal(wrong.length, 0, `自查样本与规则不一致（改规则时把样本也一起看）：\n${wrong.join('\n')}`)
 
-  // `dev/` 整个不在 = 干净 clone，跳过；在、但缺某份 = 工作区残缺，报错。
-  const devExists = existsSync(join(ROOT, 'dev'))
-  const missing = DOCS.filter((d) => !existsSync(join(ROOT, d)))
-  if (devExists) {
-    assert.equal(missing.length, 0, `dev/ 在，但缺这几份活文档（工作区残缺）：${missing.join('、')}`)
-  } else {
-    console.warn(`⚠️ dev/ 不在工作区（干净 clone），跳过 ${DOCS.length} 份活文档`)
-  }
-  // 逐份判存在：工作区文档与系统文档都不进仓库，而它们的缺失是两件独立的事（本地可能只缺一份）。
-  const docs = devExists ? DOCS.map((d) => join(ROOT, d)).filter((d) => existsSync(d)) : []
-
   const files = [
-    ...collectFiles(join(ROOT, 'gateway/src'), '.ts'),
-    ...collectFiles(join(ROOT, 'gateway/tests'), '.ts').filter((f) => !f.endsWith('terms.test.ts')),
-    ...collectFiles(join(ROOT, 'gateway/tools'), '.ts'),
-    ...docs,
+    ...collectFiles(join(PACKAGE_ROOT, 'src'), '.ts'),
+    ...collectFiles(join(PACKAGE_ROOT, 'tests'), '.ts').filter((f) => !f.endsWith('terms.test.ts')),
+    ...collectFiles(join(PACKAGE_ROOT, 'tools'), '.ts'),
   ]
   // 扫到 0 个文件时 hits 也是空 —— 那会静默变绿，所以先断言扫到了东西。
   assert.ok(files.length > 20, `只扫到 ${files.length} 个文件 —— 路径推算错了？`)
@@ -171,56 +147,4 @@ test('术语回潮检查：网关源码、测试、工具与活文档里不出�
   const { hits, exempted } = scan(files, rules)
   if (exempted.length) console.warn(`ℹ️ 行内豁免 ${exempted.length} 处：${exempted.join('、')}`)
   assert.equal(hits.length, 0, `发现已退役的写法（改成建议列里的说法）：\n${hits.join('\n')}`)
-})
-
-// ── 契约与文档里写的端点名，必须是代码里真有的名字 ─────────────────
-//
-// 两端各写一份实现的协议里，「文档写了一个不存在的端点」是最常见也最无声的错：
-// 读文档的人照着打，得到 404，然后怀疑网关坏了。这一组只钉**名字与 args 键**，
-// 钉不住语义 —— 语义靠真打一次的判据（`list-forward` / `command-ops` / `model-ops` 等）。
-
-/**
- * 本期的端点与它们的 args 键。
- *
- * 无参的写空串：只要求契约里有这一段，不要求里面出现某个键（空对象的形状就是 `{}`）。
- * 这张表是**手写的**，不从代码里推 —— 从代码推就只能证明「代码等于代码」；手写才对得上
- * 「契约承诺了什么」。
- */
-const PHASE_ONE_ENDPOINTS: readonly (readonly [endpoint: string, argsKey: string])[] = [
-  ['session/list', '_request'],
-  ['session/page', 'request'],
-  ['commands/list', 'agentId'],
-  ['commands/execute', 'agentId'],
-  ['permissionPresets/catalog', ''],
-  ['session/modelCatalog', ''],
-  ['session/selectModel', 'request'],
-  ['session/create', 'request'],
-  ['workspace/delete', 'request'],
-]
-
-test('契约里本期的每个端点都有一个 POST /api/<名> 段落，且写着它的 args 键', () => {
-  const contract = join(ROOT, 'dev/contract/protocol.md')
-  if (!existsSync(contract)) {
-    // 与术语判据同一条纪律：`dev/` 不进仓库，干净 clone 里没有它 —— 跳过并告警，
-    // 而不是让一次 checkout 缺文件把整套判据打红。代价是这条只在本地生效。
-    console.warn('⚠️ dev/ 不在工作区（干净 clone），跳过契约的端点段检查')
-    return
-  }
-  const text = readFileSync(contract, 'utf8')
-  const problems: string[] = []
-  for (const [endpoint, argsKey] of PHASE_ONE_ENDPOINTS) {
-    const at = text.indexOf(`POST /api/${endpoint}\n`)
-    if (at < 0) {
-      problems.push(`${endpoint}: 契约里没有 \`POST /api/${endpoint}\` 这一段`)
-      continue
-    }
-    if (argsKey === '') continue
-    // 段落 = 从这一行到下一个三级标题（`### `）或文件末尾。
-    const next = text.indexOf('\n### ', at)
-    const section = text.slice(at, next < 0 ? undefined : next)
-    if (!section.includes(`"${argsKey}"`)) {
-      problems.push(`${endpoint}: 段落里没写 args 键 "${argsKey}" —— 读者照它拼不出请求`)
-    }
-  }
-  assert.deepEqual(problems, [], `契约与端点面对不上：\n${problems.join('\n')}`)
 })

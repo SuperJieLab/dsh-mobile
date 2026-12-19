@@ -38,7 +38,7 @@ interface Fixture {
 }
 
 const fixture: Fixture = JSON.parse(
-  readFileSync(new URL('../../../contract/mux-frames.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('../mux-fixtures/mux-frames.json', import.meta.url), 'utf8'),
 ) as Fixture
 
 /**

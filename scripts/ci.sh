@@ -124,6 +124,17 @@ run_gateway() {
     FAILED=1
   fi
   check_floor gateway "$total" "${DSH_MIN_GATEWAY:-0}"
+
+  # 仓库级检查：共享副本一致性与 dev/ 文档/契约检查（不随网关包发布，不计入网关条数）。
+  if ! bash "$ROOT/scripts/check-shared-copies.sh"; then
+    FAILED=1
+  fi
+  # shellcheck disable=SC2086
+  if ! ( cd "$ROOT" && node --test --test-timeout=30000 scripts/repo-checks/*.test.ts ) >"$OUT/repo-checks.log" 2>&1; then
+    say "❌ 仓库级文档/契约检查失败（见 ci-out/repo-checks.log 尾部）"
+    tail -20 "$OUT/repo-checks.log"
+    FAILED=1
+  fi
 }
 
 # ── lint ────────────────────────────────────────────────────────────────────

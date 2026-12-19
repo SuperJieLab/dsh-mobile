@@ -152,7 +152,7 @@ test('error 帧少一格 details 编译不过 —— 三键是必填的', () => 
 test('服务端帧只有 item / error / end 三种 —— 共享样本里不出现 usage', () => {
   // 帧种类是契约：多一种就得多一条判据、多一处消费者；`usage` 那一种本期退役，
   // 它的读数改走投影通道（`session/control`）。样本是两端共守的那份，从它查最实。
-  const fixture = JSON.parse(readFileSync(new URL('../../../contract/mux-frames.json', import.meta.url), 'utf8')) as {
+  const fixture = JSON.parse(readFileSync(new URL('../mux-fixtures/mux-frames.json', import.meta.url), 'utf8')) as {
     server: { type: string }[]
   }
   const types = new Set(fixture.server.map(sample => sample.type))
