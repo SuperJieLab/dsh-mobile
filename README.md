@@ -97,21 +97,21 @@
 
 ### 1. 开发机
 
+从 npm 安装网关插件：
+
+```bash
+npx @deepseek-ai/dsh@alpha plugin --profile web add @superjielab/dsh-mobile-gateway
+```
+
+若旧 profile 里还装着无 scope 的旧包 `dsh-mobile-gateway`，先移除旧包或换一个干净 profile 再装。
+
+在本仓库开发时，也可以把工作区里的网关直接装进 profile（记的是指向本工作区的链接）：
+
 ```bash
 git clone https://github.com/SuperJieLab/dsh-mobile.git
 cd dsh-mobile
 ./install.sh
 ```
-
-脚本把网关插件注册进 dsh 的 profile，并给出下一步。
-
-此时 profile 依赖这份工作区（记的是一条指向它的链接）。若希望装完就与工作区无关，改用发布版：
-
-```bash
-./install.sh --from-release
-```
-
-它下载 latest release 上的网关包并安装，装进 profile 的是副本。
 
 随后启动 dsh：
 

@@ -132,3 +132,12 @@ test('package-lock identity follows the manifest', () => {
   assert.equal(lock.packages?.['']?.name, pkg.name)
   assert.equal(lock.packages?.['']?.version, pkg.version)
 })
+
+test('README documents npm install and the built entry without stale release instructions', () => {
+  const readme = readFileSync(join(PACKAGE_ROOT, 'README.md'), 'utf8')
+  assert.match(readme, /plugin[^\n]*@superjielab\/dsh-mobile-gateway/, 'README 缺 npm 安装命令')
+  assert.match(readme, /\.\/dist\/index\.js/, 'README 的插件加载段应写编译后的入口')
+  assert.match(readme, /npm run build/, 'README 应说明构建命令')
+  assert.doesNotMatch(readme, /--from-release|releases\/latest\/download/, 'README 不应再教旧发布附件路径')
+  assert.doesNotMatch(readme, /把 `\.\/src\/index\.ts` 作为一行/, 'README 的插件加载段仍是旧入口')
+})
