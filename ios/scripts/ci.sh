@@ -10,9 +10,9 @@
 #
 # 环境变量：
 #   DSH_SIM_UDID     指定模拟器。不设时：先找已启动的 iPhone，再找第一台可用的。
-#   DSH_MIN_LINT     lint 扫描的文件数下限。少扫了就是没守。
-#   DSH_MIN_IOS      iOS 行为测试条数下限。同上。
-#   DSH_MIN_JUDGES   源码级判据条数下限。同上。
+#   DSH_MIN_LINT     lint 扫描的文件数下限；省略时 246，只可升高。
+#   DSH_MIN_IOS      iOS 行为测试条数下限；省略时 562，只可升高。
+#   DSH_MIN_JUDGES   源码级判据条数下限；省略时 133，只可升高。
 #   CI               由 CI 自己设。设了就不加本机沙箱补丁（见下）。
 #   DSH_SUMMARY      把摘要追加到指定文件（本地留档用）。
 #   GITHUB_STEP_SUMMARY  CI 自带；本地不设就不写。
@@ -29,6 +29,21 @@ OUT="$IOS_ROOT/ci-out"
 mkdir -p "$OUT"
 
 FAILED=0
+
+# 未设置才取默认；已设置但为空是非法值，不能靠空串/0/低值绕过。
+if [[ -z "${DSH_MIN_LINT+x}" ]]; then DSH_MIN_LINT=246; fi
+if [[ -z "${DSH_MIN_JUDGES+x}" ]]; then DSH_MIN_JUDGES=133; fi
+if [[ -z "${DSH_MIN_IOS+x}" ]]; then DSH_MIN_IOS=562; fi
+validate_floor() {
+  local name="$1" value="$2" baseline="$3"
+  if [[ ! "$value" =~ ^(0|[1-9][0-9]*)$ ]] || (( value < baseline )); then
+    printf '❌ %s 必须是 ≥ %s 的十进制整数（当前：%s）\n' "$name" "$baseline" "$value" >&2
+    exit 2
+  fi
+}
+validate_floor DSH_MIN_LINT "$DSH_MIN_LINT" 246
+validate_floor DSH_MIN_JUDGES "$DSH_MIN_JUDGES" 133
+validate_floor DSH_MIN_IOS "$DSH_MIN_IOS" 562
 
 # ── 沙箱内的本机补丁 ────────────────────────────────────────────────────────
 # `xcodebuild` 自己会再起几层 `sandbox-exec`（依赖 manifest、构建插件、Run Script、
@@ -87,7 +102,7 @@ run_lint() {
   violations=$(sed -nE 's/.*Found ([0-9]+) violations?.*/\1/p' "$log" | tail -1)
   files=$(sed -nE 's/.* in ([0-9]+) files\.$/\1/p' "$log" | tail -1)
 
-  if [[ -z "${violations:-}" ]]; then
+  if [[ -z "${violations:-}" || -z "${files:-}" ]]; then
     say "❌ lint：没跑出结果（退出码 ${status}，日志尾部见下）"
     tail -20 "$log"
     FAILED=1
@@ -101,9 +116,13 @@ run_lint() {
   else
     say "lint：0 条违规，扫描 ${files:-?} 个文件"
   fi
+  if [[ "$status" -ne 0 ]]; then
+    say "❌ lint：swiftlint 退出码 ${status}（即使违规数与文件数看起来正常）"
+    FAILED=1
+  fi
 
-  summary_row lint "${files:-0}" "$violations" "${DSH_MIN_LINT:-0}"
-  check_floor lint "${files:-0}" "${DSH_MIN_LINT:-0}"
+  summary_row lint "$files" "$violations" "$DSH_MIN_LINT" "$status"
+  check_floor lint "$files" "$DSH_MIN_LINT"
 }
 
 # ── 判据 ────────────────────────────────────────────────────────────────────
@@ -117,10 +136,12 @@ run_judges() {
     -scheme DshMobileJudges \
     -destination 'platform=macOS' \
     ${SANDBOX_FLAGS[@]+"${SANDBOX_FLAGS[@]}"} >"$log" 2>&1
+  local status=$?
 
-  if ! grep -q '\*\* TEST FAILED \*\*' "$log" \
-     && ! grep -q '\*\* TEST SUCCEEDED \*\*' "$log"; then
-    say "❌ 判据：没跑出结论（日志尾部见下）"
+  if [[ "$status" -ne 0 ]] \
+     || ! grep -q '\*\* TEST SUCCEEDED \*\*' "$log" \
+     || grep -q '\*\* TEST FAILED \*\*' "$log"; then
+    say "❌ 判据：xcodebuild 未成功（退出码 ${status}；需要 TEST SUCCEEDED 且无 TEST FAILED）"
     tail -20 "$log"
     FAILED=1
     return
@@ -140,13 +161,13 @@ run_judges() {
   fi
 
   say "判据：${total} 条，失败 ${fail:-?}"
-  summary_row 判据 "$total" "${fail:-1}" "${DSH_MIN_JUDGES:-0}"
+  summary_row 判据 "$total" "${fail:-1}" "$DSH_MIN_JUDGES" "$status"
   if [[ "${fail:-1}" != "0" ]]; then
     say "❌ 判据：有失败"
     grep -E ': error: ' "$log" | head -20
     FAILED=1
   fi
-  check_floor 判据 "$total" "${DSH_MIN_JUDGES:-0}"
+  check_floor 判据 "$total" "$DSH_MIN_JUDGES"
 }
 
 # ── 判据条数下限 ────────────────────────────────────────────────────────────
@@ -166,9 +187,9 @@ check_floor() {
 
 # 摘要里的一行。verdict 与最终退出码同源，不另算一遍。
 summary_row() {
-  local side="$1" total="$2" fail="$3" floor="$4"
+  local side="$1" total="$2" fail="$3" floor="$4" status="${5:-0}"
   local verdict="✅"
-  if [[ "${fail:-1}" != "0" ]] || { [[ "$floor" != "0" ]] && (( total < floor )); }; then
+  if [[ "${status:-1}" != "0" ]] || [[ "${fail:-1}" != "0" ]] || { [[ "$floor" != "0" ]] && (( total < floor )); }; then
     verdict="❌"
   fi
   summary_head
@@ -236,6 +257,15 @@ run_ios() {
     ${SANDBOX_FLAGS[@]+"${SANDBOX_FLAGS[@]}"} >"$test_log" 2>&1
   local test_status=$?
 
+  if [[ "$test_status" -ne 0 ]] \
+     || ! grep -q '\*\* TEST SUCCEEDED \*\*' "$test_log" \
+     || grep -q '\*\* TEST FAILED \*\*' "$test_log"; then
+    say "❌ iOS：xcodebuild 未成功（退出码 ${test_status}；需要 TEST SUCCEEDED 且无 TEST FAILED）"
+    tail -20 "$test_log"
+    FAILED=1
+    return
+  fi
+
   local total fail
   total=$(grep -oE 'Executed [0-9]+ tests?, with [0-9]+ failures?' "$test_log" \
           | sed -E 's/Executed ([0-9]+) tests?, with ([0-9]+).*/\1/' | sort -n | tail -1)
@@ -250,13 +280,13 @@ run_ios() {
   fi
 
   say "iOS：${total} 条，失败 ${fail:-?}（退出码 ${test_status}）"
-  summary_row iOS "$total" "${fail:-1}" "${DSH_MIN_IOS:-0}"
+  summary_row iOS "$total" "${fail:-1}" "$DSH_MIN_IOS" "$test_status"
   if [[ "${fail:-1}" != "0" ]]; then
     say "❌ 失败的判据："
     grep -E 'error: -\[' "$test_log" | head -30
     FAILED=1
   fi
-  check_floor iOS "$total" "${DSH_MIN_IOS:-0}"
+  check_floor iOS "$total" "$DSH_MIN_IOS"
 }
 
 # ── 入口 ────────────────────────────────────────────────────────────────────
