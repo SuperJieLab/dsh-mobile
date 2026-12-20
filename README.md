@@ -6,21 +6,14 @@
 
 ## 两部分
 
-仓库由两个部分组成。它们各自独立构建，中间以一份协议相会。
+仓库由两个部分组成。它们各自打包、各自构建、各自定版本，中间以一份协议相会。
 
-### 一、DshMobile —— iOS 客户端
+| 部分 | 是什么 | 入口 |
+|---|---|---|
+| **DshMobile** — iOS 客户端 | 把 dsh 的会话变成手机上可看、可追、可干预的对象。它自身不推理、不存储：对话、上下文与工具执行都留在机器上，手机只是一块远端的观察与操作面板 | [ios/README.md](ios/README.md)：构建、运行、签名配置、配对与使用、归档 |
+| **dsh-mobile-gateway** — dsh 插件 | 一段以插件形态接入 dsh 插件树的 TypeScript 代码，是两端之间唯一的关口。官方宿主一行不改 —— 它靠 dsh 的 profile 用户层补丁插入插件树，因此能随上游升级 | [gateway/README.md](gateway/README.md)：npm 安装、本地开发安装、配置、配对与发布 |
 
-**一个 iOS 应用，把 dsh 的会话变成手机上可看、可追、可干预的对象。**
-
-它自身不推理、不存储：对话、上下文与工具执行都留在机器上，手机只是一块远端的观察与操作面板 —— 关掉它，机器上的事照旧发生。它承接的是「人不在场」的那一半：看清会话正在做什么，在需要时补一句话、给一次批准，或收回一次授权。
-
-### 二、dsh-mobile-gateway —— dsh 插件
-
-**一段以插件形态接入 dsh 插件树的 TypeScript 代码，是两端之间唯一的关口。**
-
-官方宿主一行不改 —— 它靠 dsh 的 profile 用户层补丁插入插件树，因此能随上游升级。向外，它把会话状态与待决审批按一套自定协议送进虚拟网络，并对每一个来客验明身份；向内，它直取宿主进程内的投影与事件，不另立一份会话真相。
-
-两侧之间那一层是**协议**，不是代码：报文形状定义在 `contract/`，两端各写一份实现，改一边必须同改另一边。
+网关向外把会话状态与待决审批按一套自定协议送进虚拟网络，并对每一个来客验明身份；向内直取宿主进程内的投影与事件，不另立一份会话真相。两侧之间那一层是**协议**，不是代码：报文形状定义在 `contract/`，两端各写一份实现，改一边必须同改另一边。
 
 ## 界面
 
@@ -49,12 +42,18 @@
 
 | 位置 | 内容 |
 |---|---|
-| `ios/` | iPhone 客户端（SwiftUI） |
-| `gateway/` | dsh 侧的网关插件（TypeScript） |
-| `contract/` | 两端共同遵守的协议定义 |
+| `ios/` | iPhone 客户端（SwiftUI）、自己的测试/判据、归档脚本与 README |
+| `gateway/` | dsh 侧的网关插件（TypeScript）、自己的测试/CI 包装、安装与 README |
+| `contract/` | 两端共同遵守的协议定义与共享样本 |
 | `deploy/` | 自建控制面与证书的部署材料 |
-| `scripts/` | 仓库级一致性检查（共享副本与跨端判据）；iOS 可复现归档在 `ios/scripts/release.sh` |
-| `gateway/install.sh` | 把网关插件注册进 dsh profile 的开发安装脚本 |
+| `scripts/` | 仅作仓库级一致性检查（共享副本、跨端契约与工作流判据），不负责任一端构建 |
+| `.github/workflows/` | 按路径或标签触发的各端 CI 与一致性检查 |
+
+## 从这里开始
+
+- 只需要网关插件：按 [gateway/README.md](gateway/README.md) 从 npm 安装（或在仓库内开发安装），启动 dsh 并按日志完成配置与配对。
+- 要构建或使用 iPhone App：按 [ios/README.md](ios/README.md) 选择模拟器或设备运行，填写自己的签名配置，接入网关并配对。
+- 两端首次配合的顺序：先让开发机上的网关进入 `listening`，再在 App 中填写虚拟网与网关地址、输入启动日志里的六位配对码。细节分别在两份 README 中，各端可以单独阅读。
 
 ## 能力
 
@@ -93,69 +92,6 @@
 - **导出诊断包**：打包日志、崩溃记录与性能数据，可经系统分享导出，用于排查问题或转交他人。
 - **操作历史**：只记录谁改了什么，不含过程性的中间状态。
 
-## 快速开始
-
-### 1. 开发机
-
-从 npm 安装网关插件：
-
-```bash
-npx @deepseek-ai/dsh@alpha plugin --profile web add @superjielab/dsh-mobile-gateway
-```
-
-若旧 profile 里还装着无 scope 的旧包 `dsh-mobile-gateway`，先移除旧包或换一个干净 profile 再装。
-
-在本仓库开发时，也可以把工作区里的网关直接装进 profile（记的是指向本工作区的链接）：
-
-```bash
-git clone https://github.com/SuperJieLab/dsh-mobile.git
-cd dsh-mobile
-cd gateway && ./install.sh
-```
-
-随后启动 dsh：
-
-```bash
-npx @deepseek-ai/dsh@alpha web
-```
-
-日志中出现 `[dsh-mobile-gateway] listening on …` 即表示网关就绪。
-
-网关绑的是 **tailnet 地址**，而 dsh 与 Tailscale 谁先起来不定。地址还没挂上时会看到
-`listener not available yet — retrying`：它会自己退避重试到地址出现为止（休眠唤醒、
-切网络之后也一样），不用重启 dsh。这条一直不变成 `listening` 才是真问题：
-先看 `tailscale ip -4` 有没有给出地址、是不是与 App 里填的那个一致。
-
-DSH Desktop 左侧的「DSH Mobile」页面能看当前监听状态，也能改 host / port：从候选地址
-（Tailscale 优先，其后是局域网与仅本机）里选，或输入自定义 IPv4 地址后保存；保存会重启
-插件。没有显式 `host` 时网关不监听，页面显示未配置；选 `0.0.0.0` 会提示局域网可见。
-
-### 2. iPhone
-
-用 Xcode 打开 `ios/DshMobile.xcodeproj`，选择目标设备后运行。
-
-安装到自有设备前，需在 `ios/Config/Local.xcconfig` 中填写两项（模板见 `ios/Config/Shared.xcconfig`）：
-
-```
-APP_BUNDLE_ID = com.yourname.dshmobile
-DEVELOPMENT_TEAM = <你的 Team ID>
-```
-
-未填写时仍可构建，但 bundle id 为占位值，无法安装到设备。
-
-### 3. 首次连接
-
-1. **组网**：在 Tailscale 后台创建接入密钥（`tskey-auth-…`），在 App 的「设置 → 组网」中填入密钥与网关地址。网关地址为该机在 tailnet 中的地址，形如 `http://100.x.y.z:3081`（`tailscale ip -4` 可查），不是局域网地址。
-2. **配对**：在「设置 → 身份 → 配对」中输入网关日志里的六位配对码。
-
-完成后返回会话列表，即可看到该机器上的会话。
-
-解除全部已配对设备：
-
-```bash
-cd gateway && ./install.sh --revoke
-```
-
 ## 运行要求
 
 | | |
@@ -163,7 +99,7 @@ cd gateway && ./install.sh --revoke
 | 开发机 | 常开，运行 dsh 与网关；macOS / Linux / Windows 均可，目前仅在 macOS 上实测 |
 | iPhone | iOS 18.1 或更新 |
 | 虚拟网络 | Tailscale 账号（免费额度足够），或自建 headscale |
-| 构建工具 | Xcode 16 或更新 |
+| 构建工具 | Xcode 16 或更新（见 [ios/README.md](ios/README.md)） |
 
 ## 已知限制
 
