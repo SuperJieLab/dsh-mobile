@@ -1,0 +1,49 @@
+name: Release iOS
+
+# iOS 自己的发布 tag 触发发布前验证。签名归档仍需本机 Local.xcconfig / 钥匙串
+# 用 ios/scripts/release.sh 完成，本 workflow 不签名、不导出、不发布任何产物。
+on:
+  push:
+    tags:
+      - 'ios-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: 验证 iOS 发布闸门
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 装 swiftlint
+        run: brew install swiftlint
+
+      - name: 记录环境
+        run: |
+          {
+            echo "### iOS 发布验证环境"
+            echo "- tag ${GITHUB_REF_NAME}"
+            echo "- $(xcodebuild -version | head -1)"
+            echo "- 运行时：$(xcrun simctl list runtimes | grep -i 'iOS ' | head -1 | sed 's/^ *//')"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 跑 iOS 全部闸门
+        run: ./ios/scripts/ci.sh
+        env:
+          DSH_MIN_LINT: '185'
+          DSH_MIN_JUDGES: '100'
+          DSH_MIN_IOS: '440'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-ios-log
+          path: ios/ci-out/
+          retention-days: 7

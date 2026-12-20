@@ -1,0 +1,46 @@
+name: CI repository checks
+
+# 仓库级一致性不属于任何一端：任一端源码、共享 canonical/副本、检查脚本或
+# workflow 变更都跑它；它只做文本/Node 校验，不构建或测试任一端 App/插件。
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'gateway/**'
+      - 'ios/**'
+      - 'contract/**'
+      - 'terms.txt'
+      - 'scripts/**'
+      - '.github/workflows/*.yml'
+  pull_request:
+    paths:
+      - 'gateway/**'
+      - 'ios/**'
+      - 'contract/**'
+      - 'terms.txt'
+      - 'scripts/**'
+      - '.github/workflows/*.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-repo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  consistency:
+    name: 仓库一致性
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 跑仓库级检查
+        run: ./scripts/check-repo.sh

@@ -1,0 +1,62 @@
+name: CI gateway
+
+# 只改网关及其自身 workflow 时才跑；仓库级一致性在 ci-repo.yml 里独立跑。
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'gateway/**'
+      - '.github/workflows/ci-gateway.yml'
+  pull_request:
+    paths:
+      - 'gateway/**'
+      - '.github/workflows/ci-gateway.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-gateway-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gateway:
+    name: 网关
+    runs-on: ubuntu-latest
+    # 上限用来把「挂住」变成明确失败；当前 529 条实测秒级。
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: gateway/package-lock.json
+
+      - name: 装依赖
+        working-directory: gateway
+        run: npm ci
+
+      - name: 记录环境
+        run: |
+          {
+            echo "### 网关环境"
+            echo "- node $(node --version)"
+            echo "- npm $(npm --version)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 跑网关闸门
+        run: ./gateway/scripts/ci.sh
+        env:
+          # 下限只能往上调。当前 529；低于它视为扫描面缩水，红。
+          DSH_MIN_GATEWAY: '420'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gateway-log
+          path: gateway/ci-out/
+          retention-days: 7
