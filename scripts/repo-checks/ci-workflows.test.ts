@@ -140,15 +140,13 @@ test('共享 canonical 与任一副本都命中仓库级一致性 workflow', () 
 
 test('各 workflow 只调用自己的入口；旧完整 CI 入口已不存在', () => {
   assert.match(ciGateway, /^\s*run: \.\/gateway\/scripts\/ci\.sh$/m)
-  assert.match(ciGateway, /DSH_MIN_GATEWAY:/)
+  assert.doesNotMatch(ciGateway, /DSH_MIN_/, '网关下限应由 gateway/scripts/ci.sh 的默认值单源持有')
   assert.doesNotMatch(ciGateway, /ios\/scripts\/ci\.sh|\.\/scripts\/ci\.sh|ios\/ci-out/)
 
   assert.match(ciIos, /^\s*run: \.\/ios\/scripts\/ci\.sh lint$/m)
   assert.match(ciIos, /^\s*run: \.\/ios\/scripts\/ci\.sh judges$/m)
   assert.match(ciIos, /^\s*run: \.\/ios\/scripts\/ci\.sh ios$/m)
-  assert.match(ciIos, /DSH_MIN_LINT:/)
-  assert.match(ciIos, /DSH_MIN_JUDGES:/)
-  assert.match(ciIos, /DSH_MIN_IOS:/)
+  assert.doesNotMatch(ciIos, /DSH_MIN_/, 'iOS 下限应由 ios/scripts/ci.sh 的默认值单源持有')
   assert.doesNotMatch(ciIos, /gateway\/scripts\/ci\.sh|\.\/scripts\/ci\.sh|gateway\/ci-out/)
 
   assert.match(ciRepo, /^\s*run: \.\/scripts\/check-repo\.sh$/m)
@@ -173,7 +171,5 @@ test('发布 workflow 各自由自己 tag 触发，iOS 只验证不签名归档'
     .join('\n')
   assert.doesNotMatch(iosReleaseBody, /npm publish|--ipa|xcodebuild archive|release\.sh|gateway-v/)
   assert.match(releaseIos, /^\s*run: \.\/ios\/scripts\/ci\.sh$/m)
-  assert.match(releaseIos, /DSH_MIN_LINT:/)
-  assert.match(releaseIos, /DSH_MIN_JUDGES:/)
-  assert.match(releaseIos, /DSH_MIN_IOS:/)
+  assert.doesNotMatch(releaseIos, /DSH_MIN_/, '发布验证不重复写一份 iOS 下限')
 })

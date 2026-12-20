@@ -35,11 +35,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 跑 iOS 全部闸门
+        # 条数默认下限由 ios/scripts/ci.sh 单源持有；workflow 不再传阈值。
         run: ./ios/scripts/ci.sh
-        env:
-          DSH_MIN_LINT: '185'
-          DSH_MIN_JUDGES: '100'
-          DSH_MIN_IOS: '440'
 
       - uses: actions/upload-artifact@v4
         if: always()

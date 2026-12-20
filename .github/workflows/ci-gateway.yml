@@ -49,10 +49,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: 跑网关闸门
+        # 条数默认下限由 gateway/scripts/ci.sh 单源持有；workflow 不再传阈值。
         run: ./gateway/scripts/ci.sh
-        env:
-          # 下限只能往上调。当前 529；低于它视为扫描面缩水，红。
-          DSH_MIN_GATEWAY: '420'
 
       - uses: actions/upload-artifact@v4
         if: always()
