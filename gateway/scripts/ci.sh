@@ -7,7 +7,7 @@
 #   gateway/scripts/ci.sh
 #
 # 环境变量：
-#   DSH_MIN_GATEWAY  网关判据条数下限。低于它视为扫描面缩水，红。
+#   DSH_MIN_GATEWAY  网关判据条数下限；省略时 529，只可大于等于 529（非法值启动子命令前失败）。
 #   DSH_SUMMARY     把摘要追加到指定文件（本地留档用）。
 #   GITHUB_STEP_SUMMARY  CI 自带；本地不设就不写。
 #
@@ -22,6 +22,16 @@ mkdir -p "$OUT"
 FAILED=0
 SUMMARY="${DSH_SUMMARY:-${GITHUB_STEP_SUMMARY:-}}"
 log="$OUT/gateway.log"
+
+DEFAULT_MIN_GATEWAY=529
+# 未设置才取默认；已设置但为空是非法的，不能靠空串绕过。
+if [[ -z "${DSH_MIN_GATEWAY+x}" ]]; then
+  DSH_MIN_GATEWAY="$DEFAULT_MIN_GATEWAY"
+fi
+if [[ ! "$DSH_MIN_GATEWAY" =~ ^(0|[1-9][0-9]*)$ ]] || (( DSH_MIN_GATEWAY < DEFAULT_MIN_GATEWAY )); then
+  printf '❌ DSH_MIN_GATEWAY 必须是 ≥ %s 的十进制整数（当前：%s）\n' "$DEFAULT_MIN_GATEWAY" "$DSH_MIN_GATEWAY" >&2
+  exit 2
+fi
 
 say() { printf '%s\n' "$*"; }
 hr() { printf '%s\n' "────────────────────────────────────────────────────────"; }
@@ -38,9 +48,9 @@ summary_head() {
 }
 
 summary_row() {
-  local total="$1" fail="$2" floor="$3"
+  local total="$1" fail="$2" floor="$3" status="${4:-0}"
   local verdict="✅"
-  if [[ "${fail:-1}" != "0" ]] || { [[ "$floor" != "0" ]] && (( total < floor )); }; then
+  if [[ "${status:-1}" != "0" ]] || [[ "${fail:-1}" != "0" ]] || { [[ "$floor" != "0" ]] && (( total < floor )); }; then
     verdict="❌"
   fi
   summary_head
@@ -94,8 +104,12 @@ if [[ -z "$total" ]]; then
 fi
 
 say "网关：${total} 条，失败 ${fail:-?}（退出码 ${status}）"
-summary_row "$total" "${fail:-1}" "${DSH_MIN_GATEWAY:-0}"
+summary_row "$total" "${fail:-1}" "$DSH_MIN_GATEWAY" "$status"
 check_floor "$total" "${DSH_MIN_GATEWAY:-0}"
+if [[ "$status" -ne 0 ]]; then
+  say "❌ npm test 退出码 ${status}（即使日志条数/失败数为 ${total}/${fail:-?}）"
+  FAILED=1
+fi
 if [[ "${fail:-1}" != "0" ]]; then
   say "❌ 失败的判据："
   grep -E '^not ok ' "$log" | head -30
