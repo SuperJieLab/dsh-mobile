@@ -53,8 +53,8 @@
 | `gateway/` | dsh 侧的网关插件（TypeScript） |
 | `contract/` | 两端共同遵守的协议定义 |
 | `deploy/` | 自建控制面与证书的部署材料 |
-| `scripts/` | 两端的统一闸门（`ci.sh`）；iOS 可复现归档在 `ios/scripts/release.sh` |
-| `install.sh` | 把插件注册进 dsh profile 的安装脚本 |
+| `scripts/` | 仓库级一致性检查（共享副本与跨端判据）；iOS 可复现归档在 `ios/scripts/release.sh` |
+| `gateway/install.sh` | 把网关插件注册进 dsh profile 的开发安装脚本 |
 
 ## 能力
 
@@ -110,7 +110,7 @@ npx @deepseek-ai/dsh@alpha plugin --profile web add @superjielab/dsh-mobile-gate
 ```bash
 git clone https://github.com/SuperJieLab/dsh-mobile.git
 cd dsh-mobile
-./install.sh
+cd gateway && ./install.sh
 ```
 
 随后启动 dsh：
@@ -153,7 +153,7 @@ DEVELOPMENT_TEAM = <你的 Team ID>
 解除全部已配对设备：
 
 ```bash
-./install.sh --revoke
+cd gateway && ./install.sh --revoke
 ```
 
 ## 运行要求

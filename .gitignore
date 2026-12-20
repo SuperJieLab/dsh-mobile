@@ -23,7 +23,7 @@ deploy/tls/
 *.key
 *.pem
 
-# 归档产物（scripts/release.sh 的 .xcarchive 与 ipa）
+# 归档产物（ios/scripts/release.sh 的 .xcarchive 与 ipa）
 # 锚定根目录（前导斜杠）：只挡仓库根的 build/，不误伤子目录里叫 build 的东西。
 /build/
 
@@ -40,7 +40,7 @@ ios/Vendor/*/.swiftpm/
 # xcodebuild 的输出重定向（老版本脚本用 .txt，新脚本用 .log —— 两类都别进仓库）
 ios/.*.txt
 
-# CI 闸门的日志（scripts/ci.sh 的产物）
+# CI 闸门的日志（gateway/scripts/ci.sh、ios/scripts/ci.sh 的产物）
 # 每台机器的 bundle id 与开发团队 —— 自己的值不进仓库（模板见 ios/Config/Shared.xcconfig）
 ios/Config/Local.xcconfig
 

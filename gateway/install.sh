@@ -6,13 +6,12 @@
 # 绝对路径。手抄那串路径就是「同一个事实写两处」，抄错还不会报错。脚本自己
 # 算出包的位置，所以这一步不再依赖人记住任何路径。
 #
-# 仓库根的 `../install.sh` 调的就是本脚本 —— 那个是完整入口（装完还告诉你
-# 下一步怎么启动、怎么配对）。直接跑本脚本只做「装 + 自检」。
+# 这是网关自己的安装入口：只做「装 + 自检」，启动、配置与配对说明见同目录 README。
 #
 # 用法：
-#   ./gateway/install.sh            只安装
-#   ./gateway/install.sh --revoke   撤销全部已配对设备（清空凭证文件）
-#                                       撤销后手机的下一次请求即 401，重新配对即恢复
+#   cd gateway && ./install.sh            只安装
+#   cd gateway && ./install.sh --revoke   撤销全部已配对设备（清空凭证文件）
+#                                         撤销后手机的下一次请求即 401，重新配对即恢复
 #
 # 环境变量：
 #   DSH_PROFILE   装进哪个 profile（默认 web）
@@ -134,9 +133,8 @@ fi
 # 默认装本目录，用绝对路径：dsh 会把相对路径先按**调用时的当前目录**锚定，
 # 而这里要装的确定是 $PACKAGE，不该随调用者所在目录变化。
 #
-# `DSH_GATEWAY_SPEC` 由外层传入时改用那一份：远程模式装的是已下载的 .tgz，
-# 装完是 profile 里的副本（不同于本目录的 `link:`，工作区移动后仍然可用）。
-SPEC="${DSH_GATEWAY_SPEC:-$PACKAGE}"
+# 安装本目录自身。绝对路径避免 dsh 按调用者当前目录锚定。
+SPEC="$PACKAGE"
 say "→ 把 $SPEC 装进 profile「${PROFILE}」"
 # shellcheck disable=SC2086
 $DSH_CMD plugin --profile "$PROFILE" add "$SPEC"
