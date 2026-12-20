@@ -202,7 +202,7 @@ function iosFixture() {
 
 const LINT_OK = 'Found 0 violations, 0 serious in 246 files.'
 const JUDGES_OK = '** TEST SUCCEEDED **\nExecuted 133 tests, with 0 failures (0 unexpected) in 1.0 seconds'
-const IOS_OK = '** TEST SUCCEEDED **\nExecuted 562 tests, with 0 failures (0 unexpected) in 2.0 seconds'
+const IOS_OK = '** TEST EXECUTE SUCCEEDED **\nExecuted 562 tests, with 0 failures (0 unexpected) in 2.0 seconds'
 
 function okInputs(args: string[]): IosRun {
   return {
@@ -287,7 +287,7 @@ test('iOS 行为测试：构建失败不进测试；测试退出非零/缺成功
   const low = fx.run({ ...okInputs(['ios']), behavior: { rc: 0, out: IOS_OK.replace('562 tests', '561 tests') } })
   assert.notEqual(low.status, 0)
 
-  const both = fx.run({ ...okInputs(['ios']), behavior: { rc: 0, out: `${IOS_OK}\n** TEST FAILED **` } })
+  const both = fx.run({ ...okInputs(['ios']), behavior: { rc: 0, out: `${IOS_OK}\n** TEST EXECUTE FAILED **` } })
   assert.notEqual(both.status, 0)
 })
 

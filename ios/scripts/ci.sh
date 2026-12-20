@@ -258,9 +258,9 @@ run_ios() {
   local test_status=$?
 
   if [[ "$test_status" -ne 0 ]] \
-     || ! grep -q '\*\* TEST SUCCEEDED \*\*' "$test_log" \
-     || grep -q '\*\* TEST FAILED \*\*' "$test_log"; then
-    say "❌ iOS：xcodebuild 未成功（退出码 ${test_status}；需要 TEST SUCCEEDED 且无 TEST FAILED）"
+     || ! grep -q '\*\* TEST EXECUTE SUCCEEDED \*\*' "$test_log" \
+     || grep -qE '\*\* TEST( EXECUTE)? FAILED \*\*' "$test_log"; then
+    say "❌ iOS：xcodebuild 未成功（退出码 ${test_status}；需要 TEST EXECUTE SUCCEEDED 且无失败结论）"
     tail -20 "$test_log"
     FAILED=1
     return
