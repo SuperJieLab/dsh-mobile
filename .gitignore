@@ -1,4 +1,4 @@
-# 上游 clone（只读地基，不纳入版本库）
+# 上游按需参考 checkout（不常驻；不纳入版本库）
 deepseek-harness/
 
 # agent 记忆
@@ -8,6 +8,10 @@ deepseek-harness/
 dev/
 
 docs/
+
+# DSH 本地 skill 与项目指令（与 dev/、docs/ 一样不随仓库发布）
+/.dsh/
+/AGENTS.md
 
 # Node
 node_modules/
