@@ -9,8 +9,9 @@ dev/
 
 docs/
 
-# DSH 本地 skill 与项目指令（与 dev/、docs/ 一样不随仓库发布）
+# agent 本地 skill 与项目指令（与 dev/、docs/ 一样不随仓库发布）
 /.dsh/
+/.agents/
 /AGENTS.md
 
 # Node
