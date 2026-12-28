@@ -9,9 +9,13 @@ struct SessionListView: View {
     let store: MeshStore
     /// App 级的失效标志：与详情读的是同一个，两屏一起收。
     let loginExpired: LoginExpiredFlag
+    /// 两个 App 级待处理表：首屏只读它们的当前值来做「等你处理」。
+    let approvals: ApprovalStore
+    let questions: QuestionStore
 
     /// 回前台立即刷新：App 生命周期与列表域的连接点。
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// 目录浏览器开着吗。**这是视图的本地值**：它只管「这一层皮在不在」，
     /// 浏览到哪、能不能建归状态层。
@@ -189,98 +193,182 @@ struct SessionListView: View {
                 set: { if !$0 { pendingDeletion = nil } })
     }
 
+    /// 两个 store 的当前值 + 当前 rows 的纯派生；不落 `@State`，也不写回任何 store。
+    private var attention: SessionAttentionSummary {
+        SessionAttentionSummary.make(
+            approvals: approvals.pendingEntries,
+            questions: questions.pendingEntries,
+            rows: list.rows
+        )
+    }
+
+    private var overviewSummary: String? {
+        SessionOverviewText.summary(
+            running: list.rows.filter { $0.running }.count,
+            pending: attention.count
+        )
+    }
+
+    private func setExpanded(_ groupId: String) {
+        if reduceMotion {
+            list.toggleExpansion(groupId)
+        } else {
+            withAnimation(.snappy) { list.toggleExpansion(groupId) }
+        }
+    }
+
+    @ViewBuilder
+    private var listNotices: some View {
+        // 前置不满足时那条提示：中性，说的是「现在缺什么」—— 原文来自服务端那次失败。
+        // 它不是错误面，因为用户没有做错任何事。
+        if case .blocked(let reason) = list.outcome {
+            Label(reason, systemImage: "antenna.radiowaves.left.and.right")
+                .appFont(AppTheme.Typography.body)
+                .foregroundStyle(AppTheme.Palette.inkSecondary.color)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .cardSurface(cornerRadius: AppTheme.Radius.card)
+        } else if let failure = list.failureText {
+            FailureBanner(text: failure, tone: .danger)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .cardSurface(cornerRadius: AppTheme.Radius.card)
+        }
+
+        // 账号过期：**停在列表时也要说**。从前这条只在详情页里画，用户在列表上
+        // 什么都看不到，要等到点进某个会话才知道 —— 而那时每一次请求都已经被拒了。
+        if loginExpired.isShowing {
+            HStack(alignment: .top, spacing: 8) {
+                FailureBanner(text: HostText.loginExpired, tone: .danger)
+                Spacer(minLength: 0)
+                Button("知道了") { loginExpired.dismiss() }
+                    .font(.footnote)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .buttonStyle(.borderless)
+            }
+            .padding(14)
+            .cardSurface(cornerRadius: AppTheme.Radius.card)
+        }
+    }
+
+    private var attentionSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text(SessionOverviewText.waitingTitle)
+                    .appFont(AppTheme.Typography.title)
+                    .foregroundStyle(AppTheme.Palette.ink.color)
+                Text("\(attention.count)")
+                    .appFont(AppTheme.Typography.label)
+                    .foregroundStyle(AppTheme.Palette.attention.color)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(AppTheme.Palette.attentionSurface.color, in: Capsule())
+                Spacer(minLength: 0)
+            }
+
+            ForEach(attention.items) { item in
+                NavigationLink(value: Destination.session(sessionId: item.sessionId,
+                                                          title: item.sessionTitle)) {
+                    SessionAttentionCard(item: item)
+                }
+                .buttonStyle(CardPressButtonStyle())
+            }
+        }
+    }
+
+    private var workspaceSectionHeader: some View {
+        HStack(spacing: 12) {
+            Text(SessionOverviewText.workspaceTitle)
+                .appFont(AppTheme.Typography.title)
+                .foregroundStyle(AppTheme.Palette.ink.color)
+            Spacer(minLength: 8)
+            Button {
+                startBrowsingWorkspace()
+            } label: {
+                Text(SessionOverviewText.newWorkspaceAction)
+                    .appFont(AppTheme.Typography.label)
+                    .foregroundStyle(AppTheme.Palette.infoText.color)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(list.isCreatingWorkspace)
+            .accessibilityLabel(SessionOverviewText.newWorkspaceAccessibility)
+        }
+    }
+
+    private var emptyWorkspaceCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Image(systemName: "folder")
+                .font(.title2)
+                .foregroundStyle(AppTheme.Palette.infoText.color)
+            Text(SessionOverviewText.emptyTitle)
+                .appFont(AppTheme.Typography.title)
+                .foregroundStyle(AppTheme.Palette.ink.color)
+            Text(SessionOverviewText.emptyDetail)
+                .appFont(AppTheme.Typography.body)
+                .foregroundStyle(AppTheme.Palette.inkSecondary.color)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .cardSurface(cornerRadius: AppTheme.Radius.card)
+    }
+
     private var pairedList: some View {
-        List {
-            // 前置不满足时那条提示：中性，说的是「现在缺什么」—— 原文来自服务端那次失败。
-            // 它不是错误面（红色那条在下面），因为用户没有做错任何事。
-            if case .blocked(let reason) = list.outcome {
-                Section {
-                    Label(reason, systemImage: "antenna.radiowaves.left.and.right")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            } else if let failure = list.failureText {
-                Section {
-                    FailureBanner(text: failure)
-                }
-            }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                listNotices
 
-            // 账号过期：**停在列表时也要说**。从前这条只在详情页里画，用户在列表上
-            // 什么都看不到，要等到点进某个会话才知道 —— 而那时每一次请求都已经被拒了。
-            if loginExpired.isShowing {
-                Section {
-                    HStack(alignment: .top, spacing: 8) {
-                        FailureBanner(text: HostText.loginExpired)
-                        Button("知道了") { loginExpired.dismiss() }
-                            .font(.footnote)
-                            .buttonStyle(.borderless)
+                if let overviewSummary {
+                    Text(overviewSummary)
+                        .appFont(AppTheme.Typography.label)
+                        .foregroundStyle(AppTheme.Palette.inkSecondary.color)
+                        .padding(.horizontal, 2)
+                }
+
+                if !attention.isEmpty {
+                    attentionSection
+                }
+
+                // 零组时这里也在：旧 toolbar 的新建入口已撤掉，用户仍可从这一行进入目录浏览器。
+                workspaceSectionHeader
+
+                if groups.isEmpty {
+                    if list.isLoading {
+                        ProgressView("正在读 Mac 上的会话…")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 28)
+                    } else if list.failureText == nil && list.blockedReason == nil {
+                        emptyWorkspaceCard
                     }
-                }
-            }
-
-            ForEach(groups) { group in
-                let expanded = list.isExpanded(group.id)
-                // 组的标题是**卡片里的第一行**，不是 Section 的 header。
-                //
-                // 这个位置不是排版偏好：`Section` 的 header 渲染在卡片**之外**，而那些行
-                // 一个都不画时（折叠，或一个空工作空间），整张卡片都不会出现 —— 只剩一行
-                // 灰色小字悬在空白里，与它管辖的东西脱开。放进卡片里之后，「一组 = 一张卡」
-                // 在最少的形态下也成立：折叠的组就是一张只有标题行的卡。
-                Section {
-                    GroupHeaderRow(title: title(of: group),
-                                   count: group.rows.count,
-                                   isExpanded: expanded,
-                                   isRunning: group.hasRunning,
-                                   isUngrouped: group.isUngrouped,
-                                   isBusy: list.isCreating || list.isDeletingWorkspace,
-                                   onToggle: {
-                                       withAnimation(.snappy) { list.toggleExpansion(group.id) }
-                                   },
-                                   onCreate: {
-                                       Task { await list.createSession(in: group.id) }
-                                   },
-                                   onDelete: {
-                                       pendingDeletion = PendingDeletion(
-                                           id: group.id,
-                                           title: title(of: group),
-                                           sessionCount: group.rows.count)
-                                   })
-                        .listRowInsets(EdgeInsets(top: 11, leading: 14, bottom: 11, trailing: 8))
-
-                    // 折叠只是不画：`list.rows` 里那些行一个都没少，事件照常落进去。
-                    // 展开时看到的是最新的一份，不需要再读一次列表。
-                    if expanded {
-                        ForEach(group.rows) { row in
-                            NavigationLink(value: Destination.session(sessionId: row.id,
-                                                                      title: row.title)) {
-                                SessionListRow(row: row)
+                } else {
+                    ForEach(groups) { group in
+                        let expanded = list.isExpanded(group.id)
+                        SessionListWorkspaceCard(
+                            group: group,
+                            title: title(of: group),
+                            isExpanded: expanded,
+                            isBusy: list.isCreating || list.isDeletingWorkspace,
+                            onToggle: { setExpanded(group.id) },
+                            onCreate: { Task { await list.createSession(in: group.id) } },
+                            onDelete: {
+                                pendingDeletion = PendingDeletion(
+                                    id: group.id,
+                                    title: title(of: group),
+                                    sessionCount: group.rows.count
+                                )
                             }
-                        }
+                        )
                     }
                 }
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 28)
         }
-        // 显式声明分组样式：一组一张卡这件事要靠它，而不是靠默认值 -- 默认值随平台
-        // 与层级变化，而「组是卡片、组之间有空隙」是这一屏的结构，不是巧合。
-        .listStyle(.insetGrouped)
+        .background(AppBackground())
         .navigationTitle("会话")
-        .overlay {
-            if list.isLoading && groups.isEmpty {
-                ProgressView("正在读 Mac 上的会话…")
-            } else if groups.isEmpty
-                        && list.failureText == nil && list.blockedReason == nil {
-                ContentUnavailableView {
-                    Label("还没有工作空间", systemImage: "folder")
-                } description: {
-                    // 走到这里意味着连一个工作空间都没有 —— 会话只能活在某个工作空间里，
-                    // 所以这里唯一的动作是建一个（不是「新建会话」）。
-                    Text("在手机上建一个：给它起个名字，剩下的交给 Mac。")
-                } actions: {
-                    Button("新建工作空间") { startBrowsingWorkspace() }
-                        .disabled(list.isCreatingWorkspace)
-                }
-            }
-        }
         .sheet(isPresented: $isBrowsingWorkspace) { workspaceBrowserSheet }
         .confirmationDialog(deletionTitle,
                             isPresented: deletionIsPresented,
@@ -298,7 +386,7 @@ struct SessionListView: View {
             Text(WorkspaceDeletionText.message(sessionCount: target.sessionCount))
         }
         .refreshable { await list.reload() }
-        // 状态带贴在底边而不是进 List 的页脚：页脚跟着内容滚，用户往回翻时正好看不见，
+        // 状态带贴在底边而不是进滚动的页脚：页脚跟着内容滚，用户往回翻时正好看不见，
         // 而「现在断没断」恰恰是那时候最需要知道的。
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let statusBar {
@@ -312,8 +400,6 @@ struct SessionListView: View {
         .task { await list.reload() }
         // 组网就绪即首载：启动窗口内的请求会 fail-fast（隧道产物还不存在），
         // 就绪那一刻补一发，用户不必手动下拉。reload 幂等，重复触发无害。
-        // 这里的 `guard case .ready` 只是省一次必然失败的请求；「未就绪」该怎么显示由
-        // `SessionListState` 的提示面决定。
         .onChange(of: store.phase) { _, phase in
             guard case .ready = phase else { return }
             Task { await list.reload() }
@@ -325,22 +411,12 @@ struct SessionListView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                // 顶层唯一的「新建」：造一个工作空间。会话由各组的标题行按钮建 ——
-                // 两步各自只做一件事，谁失败都看得出是哪一步。
-                Button {
-                    startBrowsingWorkspace()
-                } label: {
-                    Image(systemName: "folder.badge.plus")
-                }
-                .disabled(list.isCreatingWorkspace)
-                .accessibilityLabel("新建工作空间")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
                 // 设置是唯一常驻入口：组网与身份两条都在里面。**它永远在** ——
                 // 前置条件不满足时，用户要修的东西就在那里。
                 NavigationLink(value: Destination.settings) {
                     Image(systemName: "gearshape")
                 }
+                .accessibilityLabel("设置")
             }
         }
     }
@@ -357,10 +433,109 @@ private struct PendingDeletion {
     let sessionCount: Int
 }
 
-/// 一组的标题行，**住在组那张卡里**：左侧整块是折叠开关，右侧那两个动作只在展开时出现。
-///
-/// 它与组内会话同属一张卡，所以它读起来是这个块的标题栏，而不是悬在块外面的一行说明。
-/// 折叠时这张卡就只剩它自己 —— 那是「一个收起来的分组」该有的样子。
+/// 一条等待项：状态、会话、来源与查看入口。卡本身是 NavigationLink 的 label；
+/// 批准 / 回答仍回到有上下文的会话里。
+private struct SessionAttentionCard: View {
+    let item: SessionAttentionItem
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            StatusCapsule(SessionOverviewText.status(for: item.kind),
+                          systemImage: systemImage,
+                          tone: .attention)
+            Text(SessionOverviewText.title(for: item))
+                .appFont(AppTheme.Typography.title)
+                .foregroundStyle(AppTheme.Palette.ink.color)
+                .multilineTextAlignment(.leading)
+            Text(SessionOverviewText.detail(for: item.kind))
+                .font(.subheadline)
+                .foregroundStyle(AppTheme.Palette.inkSecondary.color)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 5 : 2)
+                .multilineTextAlignment(.leading)
+            HStack(spacing: 4) {
+                Text(SessionOverviewText.action(for: item.kind))
+                    .appFont(AppTheme.Typography.label)
+                    .foregroundStyle(AppTheme.Palette.attention.color)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.Palette.attention.color)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .background(AppTheme.Palette.attentionSurface.color,
+                    in: RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
+                .strokeBorder(AppTheme.Palette.attentionBorder.color, lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(SessionOverviewText.title(for: item)
+                            + "，" + SessionOverviewText.status(for: item.kind)
+                            + "，" + SessionOverviewText.detail(for: item.kind)
+                            + "，" + SessionOverviewText.action(for: item.kind))
+    }
+
+    private var systemImage: String {
+        switch item.kind {
+        case .approval: "hand.raised.fill"
+        case .question: "questionmark.bubble.fill"
+        }
+    }
+}
+
+/// 整组一张卡：组头与展开的行同住一张 surface；不画行时卡只剩组头。
+private struct SessionListWorkspaceCard: View {
+    let group: SessionGroup
+    let title: String
+    let isExpanded: Bool
+    let isBusy: Bool
+    let onToggle: () -> Void
+    let onCreate: () -> Void
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GroupHeaderRow(title: title,
+                           count: group.rows.count,
+                           isExpanded: isExpanded,
+                           isRunning: group.hasRunning,
+                           isUngrouped: group.isUngrouped,
+                           isBusy: isBusy,
+                           onToggle: onToggle,
+                           onCreate: onCreate,
+                           onDelete: onDelete)
+
+            if isExpanded {
+                Rectangle()
+                    .fill(AppTheme.Palette.contentBorder.color)
+                    .frame(height: 1)
+                    .padding(.horizontal, 14)
+
+                ForEach(Array(group.rows.enumerated()), id: \.element.id) { index, row in
+                    NavigationLink(value: Destination.session(sessionId: row.id, title: row.title)) {
+                        SessionListRow(row: row)
+                    }
+                    .buttonStyle(CardPressButtonStyle())
+
+                    if index < group.rows.count - 1 {
+                        Rectangle()
+                            .fill(AppTheme.Palette.contentBorder.color)
+                            .frame(height: 1)
+                            .padding(.horizontal, 16)
+                    }
+                }
+            }
+        }
+        .cardSurface(cornerRadius: AppTheme.Radius.card)
+    }
+}
+
+/// 一组的标题行：左侧整块是折叠开关，右侧那两个动作只在展开时出现。
 ///
 /// 折叠开关做成一个 `Button` 包住「箭头 + 标题 + 计数」，而不是给整行挂 `onTapGesture`：
 /// 后者会与右侧的「+」抢手势，而误触的代价是「想建会话，结果把组收起来了」。
@@ -368,17 +543,14 @@ private struct GroupHeaderRow: View {
     let title: String
     let count: Int
     let isExpanded: Bool
-    /// 组里有会话在跑。折叠之后这是唯一的痕迹 —— 否则「有东西在动」与「静止」长得一样。
     let isRunning: Bool
-    /// 这一组背后没有工作空间（「未分组」）—— 既没有地方落新会话，也没有东西可删。
-    ///
-    /// 它仍然用与真工作空间**同样的**标题样式：那三个动作的缺席已经足以说明它不是工作空间，
-    /// 而把标题调小调浅会让它比组内的会话行还轻（它是容器，会话是内容）。
     let isUngrouped: Bool
     let isBusy: Bool
     let onToggle: () -> Void
     let onCreate: () -> Void
     let onDelete: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 6) {
@@ -386,31 +558,38 @@ private struct GroupHeaderRow: View {
                 HStack(spacing: 7) {
                     Image(systemName: "chevron.right")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(AppTheme.Palette.inkTertiary.color)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
 
                     Text(title)
                         .font(.headline)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
+                        .foregroundStyle(AppTheme.Palette.ink.color)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
 
                     Text("\(count)")
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.Palette.inkSecondary.color)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .background(.quaternary, in: Capsule())
+                        .background(AppTheme.Palette.surface.color, in: Capsule())
 
                     if isRunning {
-                        Circle()
-                            .fill(Color.accentColor)
-                            .frame(width: 6, height: 6)
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(AppTheme.Palette.infoText.color)
+                                .frame(width: 6, height: 6)
+                            Text("进行中")
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(AppTheme.Palette.infoText.color)
+                        }
                     }
                 }
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(title)，\(count) 个会话，\(isExpanded ? "已展开" : "已折叠")")
+            .accessibilityLabel(spokenLabel)
+            .layoutPriority(1)
 
             Spacer(minLength: 8)
 
@@ -418,55 +597,77 @@ private struct GroupHeaderRow: View {
                 Button(action: onCreate) {
                     Image(systemName: "plus")
                         .font(.body.weight(.medium))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
                 .disabled(isBusy)
                 .accessibilityLabel("在「\(title)」里新建会话")
 
-                // 删除收在菜单里：它是破坏性的，多一层「点进去才看得到」是好事；
-                // 而组标题不是行，滑动删除在它上面做不干净。
+                // 删除收在菜单里：它是破坏性的，多一层「点进去才看得到」是好事。
                 Menu {
                     Button("删除工作空间", role: .destructive, action: onDelete)
                 } label: {
                     Image(systemName: "ellipsis")
                         .font(.body.weight(.medium))
-                        .frame(width: 30, height: 22)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .disabled(isBusy)
                 .accessibilityLabel("「\(title)」的更多操作")
             }
         }
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 6)
+    }
+
+    private var spokenLabel: String {
+        return "\(title)，\(count) 个会话，\(isExpanded ? "已展开" : "已折叠")"
+            + (isRunning ? "，有会话进行中" : "")
     }
 }
 
-/// 列表里的一行会话：一行主文本 + 右侧时间。
-///
-/// 时间是「你上次发言」而不是「它上次动过」（协议 v2 起如此）。那三个字从视觉上去掉了 ——
-/// 每行都写一遍是纯噪声 —— 但留在 `accessibilityLabel` 里：对扫视的人多余，对读屏的人是信息。
+/// 列表里的一行会话：主标题 + 右侧运行状态或相对时间。
 private struct SessionListRow: View {
     let row: SessionRow
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(spacing: 8) {
-            // 进行中用一个圆点，不用文字标签：标签会与长标题抢宽度，也会多出一个色块。
             if row.running {
                 Circle()
-                    .fill(Color.accentColor)
+                    .fill(AppTheme.Palette.infoText.color)
                     .frame(width: 6, height: 6)
             }
 
             Text(row.title ?? "（无标题）")
                 .font(.callout)
-                .foregroundStyle(.primary)
-                .lineLimit(1)
+                .foregroundStyle(AppTheme.Palette.ink.color)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
 
             Spacer(minLength: 8)
 
-            Text(relativeTime(row.updatedAt))
-                .font(.footnote)
-                .foregroundStyle(.tertiary)
+            if row.running {
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(AppTheme.Palette.infoText.color)
+                        .frame(width: 6, height: 6)
+                    Text("进行中")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppTheme.Palette.infoText.color)
+                }
+            } else {
+                Text(relativeTime(row.updatedAt))
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.Palette.inkTertiary.color)
+            }
         }
-        .padding(.vertical, 2)
+        .padding(.horizontal, 16)
+        .frame(minHeight: 50)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(spokenText)
     }

@@ -48,6 +48,8 @@ struct RootScreen: View {
                                  workspaces: WorkspaceListSink(stream: services.workspaceStream),
                                  titles: services.controlStream,
                                  loginExpired: services.loginExpired,
+                                 approvals: services.approvals,
+                                 questions: services.questions,
                                  store: services.store,
                                  navigate: { path.append($0) })
                 .navigationDestination(for: Destination.self) { route in

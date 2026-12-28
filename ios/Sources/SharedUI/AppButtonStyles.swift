@@ -19,6 +19,26 @@ struct SecondaryActionButtonStyle: ButtonStyle {
     }
 }
 
+/// A colourless press response for cards and rows that are `NavigationLink` labels.
+struct CardPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        CardPressBody(configuration: configuration)
+    }
+}
+
+private struct CardPressBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        configuration.label
+            .opacity(ActionFeedback.opacity(isPressed: configuration.isPressed, isEnabled: isEnabled))
+            .scaleEffect(ActionFeedback.scale(isPressed: configuration.isPressed, reduceMotion: reduceMotion))
+            .animation(reduceMotion ? nil : AppTheme.Motion.press, value: configuration.isPressed)
+    }
+}
+
 enum ActionFeedback {
     static func opacity(isPressed: Bool, isEnabled: Bool) -> Double {
         guard isEnabled else { return 0.45 }

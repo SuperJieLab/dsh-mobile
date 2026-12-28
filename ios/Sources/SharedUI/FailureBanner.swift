@@ -7,13 +7,24 @@
  */
 import SwiftUI
 
+enum FailureBannerTone {
+    case legacy
+    case danger
+}
+
 struct FailureBanner: View {
     let text: String
+    let tone: FailureBannerTone
+
+    init(text: String, tone: FailureBannerTone = .legacy) {
+        self.text = text
+        self.tone = tone
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(tone == .danger ? AppTheme.Palette.danger.color : .orange)
             Text(text)
                 .font(.footnote)
                 .textSelection(.enabled)

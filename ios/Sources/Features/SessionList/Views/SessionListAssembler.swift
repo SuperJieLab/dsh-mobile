@@ -15,6 +15,9 @@ struct SessionListAssembler: View {
     private let titles: ControlStream
     /// App 级的失效标志 —— 列表顶部那条横幅读它。停在列表时账号过期，这里就该说。
     private let loginExpired: LoginExpiredFlag
+    /// 首屏「等你处理」的当前待处理来源：两个 App 级 store 的只读引用，在此转手给渲染段。
+    private let approvals: ApprovalStore
+    private let questions: QuestionStore
     /// 渲染段读它的投影：`phase` 驱动「就绪即首载」，`meshPath` 给底部那条状态带。
     private let store: MeshStore
     /// 新建成功后要进哪一屏。由组合根给（那里握着 `NavigationStack` 的 path）。
@@ -29,6 +32,8 @@ struct SessionListAssembler: View {
          workspaces: any WorkspaceListSource,
          titles: ControlStream,
          loginExpired: LoginExpiredFlag,
+         approvals: ApprovalStore,
+         questions: QuestionStore,
          store: MeshStore,
          navigate: @escaping (Destination) -> Void) {
         self.client = client
@@ -36,6 +41,8 @@ struct SessionListAssembler: View {
         self.workspaces = workspaces
         self.titles = titles
         self.loginExpired = loginExpired
+        self.approvals = approvals
+        self.questions = questions
         self.store = store
         self.navigate = navigate
     }
@@ -43,7 +50,11 @@ struct SessionListAssembler: View {
     var body: some View {
         Group {
             if let list {
-                SessionListView(list: list, store: store, loginExpired: loginExpired)
+                SessionListView(list: list,
+                                store: store,
+                                loginExpired: loginExpired,
+                                approvals: approvals,
+                                questions: questions)
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
