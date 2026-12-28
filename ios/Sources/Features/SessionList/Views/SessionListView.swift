@@ -415,6 +415,8 @@ struct SessionListView: View {
                 // 前置条件不满足时，用户要修的东西就在那里。
                 NavigationLink(value: Destination.settings) {
                     Image(systemName: "gearshape")
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .accessibilityLabel("设置")
             }
@@ -452,7 +454,7 @@ private struct SessionAttentionCard: View {
             Text(SessionOverviewText.detail(for: item.kind))
                 .font(.subheadline)
                 .foregroundStyle(AppTheme.Palette.inkSecondary.color)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 5 : 2)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 .multilineTextAlignment(.leading)
             HStack(spacing: 4) {
                 Text(SessionOverviewText.action(for: item.kind))
@@ -564,7 +566,7 @@ private struct GroupHeaderRow: View {
                     Text(title)
                         .font(.headline)
                         .foregroundStyle(AppTheme.Palette.ink.color)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                     Text("\(count)")
                         .font(.caption2)
@@ -645,19 +647,14 @@ private struct SessionListRow: View {
             Text(row.title ?? "（无标题）")
                 .font(.callout)
                 .foregroundStyle(AppTheme.Palette.ink.color)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
             Spacer(minLength: 8)
 
             if row.running {
-                HStack(spacing: 4) {
-                    Circle()
-                        .fill(AppTheme.Palette.infoText.color)
-                        .frame(width: 6, height: 6)
-                    Text("进行中")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(AppTheme.Palette.infoText.color)
-                }
+                Text("进行中")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(AppTheme.Palette.infoText.color)
             } else {
                 Text(relativeTime(row.updatedAt))
                     .font(.footnote)

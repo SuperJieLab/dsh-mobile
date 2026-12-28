@@ -7,7 +7,7 @@
  */
 import SwiftUI
 
-enum FailureBannerTone {
+enum FailureBannerTone: Equatable {
     case legacy
     case danger
 }

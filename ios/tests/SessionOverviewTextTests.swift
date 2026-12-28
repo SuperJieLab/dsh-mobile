@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import XCTest
 
 @testable import DshMobile
@@ -45,5 +46,10 @@ final class SessionOverviewTextTests: XCTestCase {
         XCTAssertEqual(SessionOverviewText.detail(for: kind), "2 个问题")
         XCTAssertEqual(SessionOverviewText.action(for: kind), "去回答")
         XCTAssertEqual(SessionOverviewText.detail(for: .question(count: 1)), "1 个问题")
+    }
+
+    func testFailureBannerDefaultsToLegacyTone() {
+        XCTAssertEqual(FailureBanner(text: "失败").tone, .legacy)
+        XCTAssertNotEqual(FailureBanner(text: "失败", tone: .danger).tone, .legacy)
     }
 }
