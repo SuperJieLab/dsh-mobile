@@ -35,129 +35,8 @@ struct SessionListView: View {
         Task { await list.browseDirectory(nil) }
     }
 
-    /// 进一层（或上翻一格）：路径来自宿主给的那一行，视图不拼。
-    private func browse(_ path: String) {
-        Task { await list.browseDirectory(path) }
-    }
-
-    /// 把当前这一层注册成工作空间。判定在状态层，这里只发起 —— 视图不接结果。
-    private func submitCurrentDirectory() {
-        guard let path = list.directoryListing?.path else { return }
-        Task { await list.createWorkspace(path: path) }
-    }
-
     private func closeBrowsing() {
         isBrowsingWorkspace = false
-    }
-
-    /// 这一次提交已经有结论（建好了 / 已经有了）—— 收口按钮该说「完成」。
-    ///
-    /// 失败时仍是「创建」：那是重新试一次，不是收口。
-    private var hasOutcome: Bool {
-        switch list.workspaceCreation {
-        case .some(.created), .some(.alreadyExists): return true
-        default: return false
-        }
-    }
-
-    /// 创建结果，说人话。
-    private func text(of creation: WorkspaceCreation) -> String {
-        switch creation {
-        case .created: return "建好了。关掉这里就能在列表里看到它。"
-        case .alreadyExists: return "这个工作空间已经有了，不用再建一次。"
-        case .failed(let reason): return reason
-        }
-    }
-
-    /// 「新建工作空间」的目录浏览器。
-    ///
-    /// 面包屑 + 子目录列表，每一行的 `path` 都是宿主给的绝对路径 —— 客户端只回声，
-    /// **不拼路径段**。选中的那一层就是新工作空间的目录；`title` 由宿主从路径取。
-    private var workspaceBrowserSheet: some View {
-        NavigationStack {
-            List {
-                if let listing = list.directoryListing {
-                    Section("位置") {
-                        ForEach(listing.crumbs, id: \.path) { crumb in
-                            Button {
-                                browse(crumb.path)
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: "folder")
-                                    Text(crumb.name)
-                                    Spacer()
-                                    if crumb.path == listing.path {
-                                        Image(systemName: "checkmark")
-                                            .foregroundStyle(.tint)
-                                    }
-                                }
-                            }
-                            .disabled(crumb.path == listing.path)
-                        }
-                    }
-
-                    Section {
-                        if listing.entries.isEmpty {
-                            Text("这一层没有子目录。")
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(listing.entries, id: \.path) { entry in
-                                Button {
-                                    browse(entry.path)
-                                } label: {
-                                    HStack {
-                                        Image(systemName: entry.hidden ? "folder.badge.questionmark" : "folder")
-                                        Text(entry.name)
-                                        Spacer()
-                                        Image(systemName: "chevron.right")
-                                            .font(.caption)
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                }
-                            }
-                        }
-                    } header: {
-                        Text("子目录")
-                    } footer: {
-                        // 结果与失败先说：截断只是「这一层没列全」，不该把「建失败」盖掉。
-                        if let creation = list.workspaceCreation {
-                            Text(text(of: creation))
-                        } else if let failure = list.browseFailure {
-                            Text(failure).foregroundStyle(.red)
-                        } else if listing.truncated {
-                            Text("这一层的子目录太多，只列出了前面一部分。")
-                        } else {
-                            Text("在这个目录下新建工作空间：\(listing.path)")
-                        }
-                    }
-                } else if let failure = list.browseFailure {
-                    Text(failure).foregroundStyle(.red)
-                } else {
-                    HStack(spacing: 8) {
-                        ProgressView()
-                        Text("正在读取 Mac 上的目录…")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .navigationTitle("新建工作空间")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(hasOutcome ? "关闭" : "取消") { closeBrowsing() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    if hasOutcome {
-                        // 建好了就得有一个**语义正确**的收口动作。只留「取消」的话，
-                        // 用户对着一次成功会被要求点一个写着「放弃」的按钮。
-                        Button("完成") { closeBrowsing() }
-                    } else {
-                        Button("在这里新建") { submitCurrentDirectory() }
-                            .disabled(list.directoryListing == nil || list.isCreatingWorkspace)
-                    }
-                }
-            }
-        }
     }
 
     /// 这一屏的分组。每次渲染现算：行与组清单是两份事实，缓存分组会多出两份真相
@@ -369,7 +248,9 @@ struct SessionListView: View {
         }
         .background(AppBackground())
         .navigationTitle("会话")
-        .sheet(isPresented: $isBrowsingWorkspace) { workspaceBrowserSheet }
+        .sheet(isPresented: $isBrowsingWorkspace) {
+            WorkspaceBrowserView(list: list) { closeBrowsing() }
+        }
         .confirmationDialog(deletionTitle,
                             isPresented: deletionIsPresented,
                             titleVisibility: .visible,
