@@ -14,6 +14,13 @@ final class AppThemeTests: XCTestCase {
         assertContrastPairs(for: .dark, minimum: 6.0)
     }
 
+    func testPaletteMatchesApprovedTokens() {
+        for scheme in [ColorScheme.light, .dark] {
+            XCTAssertEqual(actualPalette(for: scheme), expectedPalette(for: scheme),
+                           "\(scheme) palette drifted from the approved token table")
+        }
+    }
+
     func testTypographyBaseMetrics() {
         let display = AppTheme.Typography.display
         XCTAssertEqual(display.baseSize, 31)
@@ -73,7 +80,9 @@ final class AppThemeTests: XCTestCase {
             (AppTheme.Typography.display, UIFont.Weight.heavy),
             (AppTheme.Typography.title, UIFont.Weight.semibold),
             (AppTheme.Typography.body, UIFont.Weight.regular),
+            (AppTheme.Typography.label, UIFont.Weight.semibold),
             (AppTheme.Typography.mono, UIFont.Weight.medium),
+            (AppTheme.Typography.action, UIFont.Weight.semibold),
         ] {
             let resolved = style.resolved(for: .large).font
             let expected = UIFont.systemFont(ofSize: style.baseSize, weight: expectedWeight)
@@ -82,45 +91,127 @@ final class AppThemeTests: XCTestCase {
     }
 
     private func assertContrastPairs(for scheme: ColorScheme, minimum: Double) {
-        let palette = AppTheme.Palette.self
-        let surface = compositedSurface(for: scheme)
+        let palette = expectedPalette(for: scheme)
+        let surface = compositedSurface(palette)
         let backgrounds: [(String, RGBColor)] = [
-            ("pageTop", palette.pageTop.resolved(scheme)),
-            ("pageBottom", palette.pageBottom.resolved(scheme)),
+            ("pageTop", palette["pageTop"]!),
+            ("pageBottom", palette["pageBottom"]!),
             ("surface", surface),
         ]
-        let foregrounds: [(String, ThemeColor)] = [
-            ("ink", palette.ink),
-            ("inkSecondary", palette.inkSecondary),
-            ("inkTertiary", palette.inkTertiary),
+        let foregrounds: [(String, RGBColor)] = [
+            ("ink", palette["ink"]!),
+            ("inkSecondary", palette["inkSecondary"]!),
+            ("inkTertiary", palette["inkTertiary"]!),
         ]
         for (name, foreground) in foregrounds {
             for (backgroundName, background) in backgrounds {
-                let ratio = foreground.resolved(scheme).contrastRatio(against: background)
+                let ratio = foreground.contrastRatio(against: background)
                 XCTAssertGreaterThanOrEqual(ratio, minimum,
                                             "\(scheme) \(name) on \(backgroundName): \(ratio)")
             }
         }
 
-        let paired: [(String, ThemeColor, ThemeColor)] = [
-            ("onPrimary/primaryStart", palette.onPrimary, palette.primaryStart),
-            ("onPrimary/primaryEnd", palette.onPrimary, palette.primaryEnd),
-            ("infoText/blueWash", palette.infoText, palette.blueWash),
-            ("attention/attentionSurface", palette.attention, palette.attentionSurface),
-            ("success/successSurface", palette.success, palette.successSurface),
-            ("danger/dangerSurface", palette.danger, palette.dangerSurface),
+        let paired: [(String, String, String)] = [
+            ("onPrimary/primaryStart", "onPrimary", "primaryStart"),
+            ("onPrimary/primaryEnd", "onPrimary", "primaryEnd"),
+            ("infoText/blueWash", "infoText", "blueWash"),
+            ("attention/attentionSurface", "attention", "attentionSurface"),
+            ("success/successSurface", "success", "successSurface"),
+            ("danger/dangerSurface", "danger", "dangerSurface"),
         ]
-        for (name, foreground, background) in paired {
-            let ratio = foreground.resolved(scheme).contrastRatio(against: background.resolved(scheme))
+        for (name, foregroundName, backgroundName) in paired {
+            let ratio = palette[foregroundName]!.contrastRatio(against: palette[backgroundName]!)
             XCTAssertGreaterThanOrEqual(ratio, minimum, "\(scheme) \(name): \(ratio)")
         }
     }
 
-    private func compositedSurface(for scheme: ColorScheme) -> RGBColor {
-        let surface = AppTheme.Palette.surface.resolved(scheme)
+    private func compositedSurface(_ palette: [String: RGBColor]) -> RGBColor {
+        let surface = palette["surface"]!
         return surface.alpha < 1
-            ? surface.blended(over: AppTheme.Palette.pageBottom.resolved(scheme))
+            ? surface.blended(over: palette["pageBottom"]!)
             : surface
+    }
+
+    private func actualPalette(for scheme: ColorScheme) -> [String: RGBColor] {
+        let p = AppTheme.Palette.self
+        return [
+            "pageTop": p.pageTop.resolved(scheme),
+            "pageBottom": p.pageBottom.resolved(scheme),
+            "surface": p.surface.resolved(scheme),
+            "ink": p.ink.resolved(scheme),
+            "inkSecondary": p.inkSecondary.resolved(scheme),
+            "inkTertiary": p.inkTertiary.resolved(scheme),
+            "primaryStart": p.primaryStart.resolved(scheme),
+            "primaryEnd": p.primaryEnd.resolved(scheme),
+            "onPrimary": p.onPrimary.resolved(scheme),
+            "blueWash": p.blueWash.resolved(scheme),
+            "infoText": p.infoText.resolved(scheme),
+            "attention": p.attention.resolved(scheme),
+            "attentionSurface": p.attentionSurface.resolved(scheme),
+            "attentionBorder": p.attentionBorder.resolved(scheme),
+            "success": p.success.resolved(scheme),
+            "successSurface": p.successSurface.resolved(scheme),
+            "danger": p.danger.resolved(scheme),
+            "dangerSurface": p.dangerSurface.resolved(scheme),
+            "contentBorder": p.contentBorder.resolved(scheme),
+            "shadow": p.shadow.resolved(scheme),
+        ]
+    }
+
+    /// Literal expected values copied from the approved token table. Contrast checks below read
+    /// this table rather than the production palette, so another accessible color cannot pass
+    /// by silently replacing an approved token.
+    private func expectedPalette(for scheme: ColorScheme) -> [String: RGBColor] {
+        if scheme == .dark {
+            return [
+                "pageTop": rgb(0x121D30),
+                "pageBottom": rgb(0x0B111C),
+                "surface": rgb(0x162235),
+                "ink": rgb(0xF2F7FF),
+                "inkSecondary": rgb(0xA9B8CF),
+                "inkTertiary": rgb(0x9AAAC2),
+                "primaryStart": rgb(0x8EA3FF),
+                "primaryEnd": rgb(0x8EA3FF),
+                "onPrimary": rgb(0x0E1624),
+                "blueWash": rgb(0x17243B),
+                "infoText": rgb(0x8EA3FF),
+                "attention": rgb(0xFFC57D),
+                "attentionSurface": rgb(0x2A2119),
+                "attentionBorder": rgb(0x5B452A),
+                "success": rgb(0x6ED6A8),
+                "successSurface": rgb(0x122A26),
+                "danger": rgb(0xFF9B92),
+                "dangerSurface": rgb(0x2C191C),
+                "contentBorder": rgb(0x9AB4E1, 0.18),
+                "shadow": rgb(0x000000, 0.45),
+            ]
+        }
+        return [
+            "pageTop": rgb(0xF8FBFF),
+            "pageBottom": rgb(0xF2F6FD),
+            "surface": rgb(0xFFFFFF, 0.75),
+            "ink": rgb(0x152238),
+            "inkSecondary": rgb(0x52647C),
+            "inkTertiary": rgb(0x5F728A),
+            "primaryStart": rgb(0x4160F5),
+            "primaryEnd": rgb(0x3C59E8),
+            "onPrimary": rgb(0xFFFFFF),
+            "blueWash": rgb(0xE8EEFF),
+            "infoText": rgb(0x2F4FCB),
+            "attention": rgb(0x96500E),
+            "attentionSurface": rgb(0xFFF2DF),
+            "attentionBorder": rgb(0xEED2B0),
+            "success": rgb(0x147A4B),
+            "successSurface": rgb(0xE8F7EF),
+            "danger": rgb(0xB42318),
+            "dangerSurface": rgb(0xFEF0EE),
+            "contentBorder": rgb(0x7D97BE, 0.22),
+            "shadow": rgb(0x1C4488, 0.16),
+        ]
+    }
+
+    private func rgb(_ hex: UInt32, _ alpha: Double = 1) -> RGBColor {
+        RGBColor(hex: hex, alpha: alpha)
     }
 
     private func weight(of font: UIFont) -> CGFloat {

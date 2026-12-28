@@ -65,23 +65,28 @@ final class MaterialBudgetTests: XCTestCase {
                        "共享表面文件没有被扫到材料 token —— 扫描坏了或入口不见了")
     }
 
-    /// A floating surface has to be registered here when it is first used. A new `.glassSurface`
-    /// somewhere else fails until its owner is named explicitly.
+    /// A floating surface has to be registered here when it is first used. Both a new file and
+    /// an extra call in an already registered file fail until the declared count is updated.
     func testGlassSurfaceCallSitesAreDeclared() throws {
         let declared = [
-            "Features/SessionDetail/Root/Views/SessionDetailView.swift",
+            "Features/SessionDetail/Root/Views/SessionDetailView.swift": 1,
         ]
-        var calls: [String] = []
+        var calls: [String: [Int]] = [:]
         for file in swiftFiles(under: scannedRoots) {
             let relative = relativePath(of: file)
             let text = try String(contentsOf: file, encoding: .utf8)
             for (number, code) in codeLines(in: text) where code.contains(".glassSurface(") {
-                calls.append("\(relative):\(number)")
-                XCTAssertTrue(declared.contains(relative),
-                              "未登记的 .glassSurface 调用：\(relative):\(number)")
+                calls[relative, default: []].append(number)
             }
         }
-        XCTAssertFalse(calls.isEmpty, "扫描没有找到已登记的 .glassSurface 调用 —— 反证失败")
+        XCTAssertEqual(Set(calls.keys), Set(declared.keys),
+                       "出现了未登记的 .glassSurface 文件：\(calls.keys.sorted())")
+        for (relative, expectedCount) in declared {
+            XCTAssertEqual(calls[relative]?.count, expectedCount,
+                           "\(relative) 的 .glassSurface 调用点数量变了：\(calls[relative] ?? [])")
+        }
+        XCTAssertGreaterThan(calls.values.reduce(0) { $0 + $1.count }, 0,
+                             "扫描没有找到已登记的 .glassSurface 调用 —— 反证失败")
     }
 
     private func relativePath(of file: URL) -> String {
