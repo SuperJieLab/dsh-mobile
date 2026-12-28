@@ -18,17 +18,22 @@ final class FailureBannerToneTests: XCTestCase {
     func testOnlyTheSessionListRequestsDangerTone() throws {
         let files = swiftSources()
         XCTAssertGreaterThan(files.count, 50, "只扫到 \(files.count) 个源码文件 —— 扫描坏了")
-        let listPath = sourcesRoot
-            .appendingPathComponent("Features/SessionList/Views/SessionListView.swift")
-            .standardizedFileURL.path
+        // Phase 2 opened the list's C error tone; phase 3 opens the detail's. Pairing stays
+        // on the legacy default until its own phase decides.
+        let dangerPaths: Set<String> = [
+            sourcesRoot.appendingPathComponent("Features/SessionList/Views/SessionListView.swift")
+                .standardizedFileURL.path,
+            sourcesRoot.appendingPathComponent("Features/SessionDetail/Root/Views/SessionDetailView.swift")
+                .standardizedFileURL.path,
+        ]
         var callSites = 0
         for file in files {
             let text = try String(contentsOf: file, encoding: .utf8)
             for (line, code) in codeLines(in: text) where code.contains("FailureBanner(") {
                 callSites += 1
-                if file.standardizedFileURL.path == listPath {
+                if dangerPaths.contains(file.standardizedFileURL.path) {
                     XCTAssertTrue(code.contains("tone: .danger"),
-                                  "\(file.lastPathComponent):\(line) 根页必须显式传 danger")
+                                  "\(file.lastPathComponent):\(line) 已进入 C 范围的页必须显式传 danger")
                 } else {
                     XCTAssertFalse(code.contains("tone:"),
                                    "\(file.lastPathComponent):\(line) 不该越过范围改默认色")

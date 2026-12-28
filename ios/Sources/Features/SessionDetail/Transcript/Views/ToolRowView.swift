@@ -22,7 +22,7 @@ struct ToolRowView: View {
                     if let summary = row.summary {
                         Text(summary)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.Palette.inkSecondary.color)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -32,6 +32,7 @@ struct ToolRowView: View {
                         .foregroundStyle(Self.tint(for: row.status))
                 }
                 .contentShape(.rect)
+                .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
 
@@ -53,7 +54,7 @@ struct ToolRowView: View {
                         // 而不是画一个空的展开区。
                         Text("这一行来自窗口之外 —— 它的调用参数不在本地。")
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.Palette.inkSecondary.color)
                     }
                 }
                 .padding(.leading, 22)
@@ -73,10 +74,10 @@ struct ToolRowView: View {
 
     private static func tint(for status: ToolRow.Status) -> Color {
         switch status {
-        case .running: return .secondary
-        case .succeeded: return .green
-        case .failed: return .red
-        case .interrupted: return .orange
+        case .running: return AppTheme.Palette.inkSecondary.color
+        case .succeeded: return AppTheme.Palette.success.color
+        case .failed: return AppTheme.Palette.danger.color
+        case .interrupted: return AppTheme.Palette.inkTertiary.color
         }
     }
 
@@ -100,7 +101,7 @@ private struct DetailBlock: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.Palette.inkSecondary.color)
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(display.text)
                     .font(.caption.monospaced())
@@ -109,12 +110,12 @@ private struct DetailBlock: View {
             if let note = display.note {
                 Text(note)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.Palette.inkSecondary.color)
             }
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .tertiarySystemBackground), in: .rect(cornerRadius: 8))
+        .background(AppTheme.Palette.surface.color, in: .rect(cornerRadius: 8))
     }
 
     /// 超长内容截断**并明说** —— 静默丢掉半段结果，比明确说「这里截了」危险得多。

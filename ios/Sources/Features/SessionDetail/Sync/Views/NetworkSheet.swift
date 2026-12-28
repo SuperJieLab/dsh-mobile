@@ -33,7 +33,7 @@ struct NetworkSheet: View {
                     if configDamaged {
                         Text("保存的组网配置读取失败，请到设置里重新填写。")
                             .font(.footnote)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(AppTheme.Palette.danger.color)
                     }
                 }
 

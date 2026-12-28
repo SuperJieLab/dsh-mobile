@@ -37,6 +37,9 @@ struct SessionDetailView: View {
             guard open else { return }
             Task { await detail.commands.reload() }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            topStatusBand
+        }
         .safeAreaInset(edge: .bottom) {
             bottomBars
         }
@@ -94,6 +97,116 @@ struct SessionDetailView: View {
         )
     }
 
+    /// 本会话此刻的活动：等待优先于运行；由 snapshot 的全部节点（含 hidden）判。
+    private var activity: SessionActivity {
+        SessionActivity.make(
+            approvals: detail.pendingApprovals.count,
+            questions: detail.pendingQuestions.count,
+            hasRunningActivity: detail.hasRunningActivity
+        )
+    }
+
+    /// 正常直连返回 nil；中继 / 断线 / 组网异常才占一条。分开 tone，不用暖色。
+    private var connectionPrompt: SessionConnectionPrompt? {
+        SessionConnectionPrompt.make(
+            phase: detail.sync.phase,
+            mesh: detail.store.phase,
+            carrier: detail.meshPath
+        )
+    }
+
+    /// 顶部不随滚动消失的状态带。上下文读数只在非等待时出现，且和模型 / 权限走同一个 `.control`。
+    private var topStatusBand: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                HStack(spacing: 6) {
+                    if activity == .running {
+                        Circle()
+                            .fill(AppTheme.Palette.infoText.color)
+                            .frame(width: 6, height: 6)
+                    }
+                    Text(SessionActivityText.primary(activity: activity, syncStatus: detail.sync.status))
+                        .appFont(AppTheme.Typography.title)
+                        .foregroundStyle(activityTint)
+                        .lineLimit(2)
+                }
+
+                Spacer(minLength: 8)
+
+                if activity.isWaiting {
+                    if let detailLine = SessionActivityText.waitingDetail(for: activity) {
+                        Text(detailLine)
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.Palette.attention.color)
+                            .lineLimit(2)
+                    }
+                } else {
+                    Button {
+                        activeSheet = .control
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "circle.dashed")
+                            Text(SessionActivityText.context(usage: detail.sync.usage))
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.Palette.inkSecondary.color)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(SessionActivityText.context(usage: detail.sync.usage))
+                    .accessibilityHint("打开运行控制")
+                }
+            }
+
+            if let failure = SessionActivityText.failure(activity: activity, syncStatus: detail.sync.status) {
+                Text(failure)
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.Palette.danger.color)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if let connectionPrompt {
+                Button {
+                    activeSheet = .network
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: connectionPrompt.systemImage)
+                        Text(connectionPrompt.text)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(connectionPrompt.tone == .info
+                                     ? AppTheme.Palette.infoText.color
+                                     : AppTheme.Palette.danger.color)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(connectionPrompt.text)，打开连接详情")
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(AppBackground())
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(AppTheme.Palette.contentBorder.color)
+                .frame(height: 1)
+        }
+    }
+
+    private var activityTint: Color {
+        if activity.isWaiting { return AppTheme.Palette.attention.color }
+        if activity == .running { return AppTheme.Palette.infoText.color }
+        return AppTheme.Palette.inkSecondary.color
+    }
+
     /// 有内容之后才挂的那一屏 —— 创建时机就是「一进去停在最底部」的判据。
     private var transcript: some View {
         ScrollViewReader { proxy in
@@ -145,7 +258,7 @@ struct SessionDetailView: View {
                 Section {
                     EmptyView()
                 } footer: {
-                    Text("共 \(detail.sync.eventCount) 条事件，其中 \(detail.sync.messageCount) 条消息 · \(detail.sync.status.line)")
+                    Text("共 \(detail.sync.eventCount) 条事件，其中 \(detail.sync.messageCount) 条消息")
                 }
 
                 // 滚动锚点**必须在 footer 之后**：摆在 footer
@@ -272,9 +385,11 @@ struct SessionDetailView: View {
     private var loginExpiredBanner: some View {
         if detail.loginExpired.isShowing {
             HStack(alignment: .top, spacing: 8) {
-                FailureBanner(text: HostText.loginExpired)
+                FailureBanner(text: HostText.loginExpired, tone: .danger)
                 Button("知道了") { detail.loginExpired.dismiss() }
                     .font(.footnote)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                     .buttonStyle(.borderless)
             }
             .padding(.horizontal, 4)
@@ -366,7 +481,7 @@ struct SessionDetailView: View {
     private func permissionFailureRow(_ line: String) -> some View {
         Text(line)
             .font(.footnote)
-            .foregroundStyle(.orange)
+            .foregroundStyle(AppTheme.Palette.danger.color)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
             .padding(.bottom, 4)
@@ -507,9 +622,9 @@ struct SessionDetailView: View {
     private func look(of notice: ResyncNotice) -> (icon: String, tint: Color) {
         switch notice.kind {
         case .unresolved:
-            return ("exclamationmark.triangle", .orange)
+            return ("exclamationmark.triangle", AppTheme.Palette.danger.color)
         case .reset:
-            return ("arrow.counterclockwise.circle", .red)
+            return ("arrow.counterclockwise.circle", AppTheme.Palette.danger.color)
         }
     }
 }
@@ -548,11 +663,11 @@ private struct MessageBubble: View {
                     MarkdownText(source: message.text, cache: cache, caching: !message.isRunning)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
+            .padding(.horizontal, isUser ? 12 : 0)
+            .padding(.vertical, isUser ? 8 : 0)
             .background(
-                isUser ? Color.accentColor.opacity(0.18) : Color(uiColor: .secondarySystemBackground),
-                in: .rect(cornerRadius: 14)
+                isUser ? AppTheme.Palette.blueWash.color : Color.clear,
+                in: .rect(cornerRadius: 20)
             )
         }
     }

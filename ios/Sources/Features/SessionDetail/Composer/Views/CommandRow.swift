@@ -16,12 +16,12 @@ struct CommandRow: View {
                 Text(run.name.isEmpty ? "命令" : run.invocation)
                     .font(.caption)
                     .monospaced()
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AppTheme.Palette.ink.color)
                     .lineLimit(2)
                 if let outcome = detailedText {
                     Text(outcome)
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.Palette.inkSecondary.color)
                 }
             }
             Spacer(minLength: 0)
@@ -49,9 +49,9 @@ struct CommandRow: View {
 
     private var tint: Color {
         switch run.outcome {
-        case nil: return .secondary
-        case .success: return .accentColor
-        case .failure: return .orange
+        case nil: return AppTheme.Palette.inkSecondary.color
+        case .success: return AppTheme.Palette.success.color
+        case .failure: return AppTheme.Palette.danger.color
         }
     }
 }

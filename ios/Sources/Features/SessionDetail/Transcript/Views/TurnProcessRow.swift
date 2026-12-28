@@ -36,8 +36,9 @@ struct TurnProcessRow: View {
                     .font(.footnote)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.Palette.inkSecondary.color)
             .contentShape(.rect)
+            .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
     }
@@ -77,13 +78,14 @@ private struct ThinkingRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text("思考")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(AppTheme.Palette.inkTertiary.color)
             Text(text)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.Palette.inkSecondary.color)
                 .lineLimit(expanded ? nil : 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(minHeight: 44, alignment: .leading)
         .contentShape(.rect)
         .onTapGesture { expanded.toggle() }
     }
