@@ -39,6 +39,29 @@ extension PermissionState {
             return "没能切换权限 —— 没连上网关。"
         }
     }
+
+    /// 目录取数的三面说法：等待 / 失败带原因 / 就绪没有这一行。
+    var outcomeLine: String? {
+        switch outcome {
+        case .waiting:
+            return "正在读取权限目录…"
+        case .failed(let cause):
+            return cause.line
+        case .ready:
+            return nil
+        }
+    }
+}
+
+extension PermissionState.Cause {
+    var line: String {
+        switch self {
+        case .refused(let failure):
+            return "权限目录没取到：\(failure.readableDescription)"
+        case .offline:
+            return "权限目录没取到 —— 没连上网关。"
+        }
+    }
 }
 
 extension PermissionState.Choice {

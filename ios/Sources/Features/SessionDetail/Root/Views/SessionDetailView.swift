@@ -46,6 +46,18 @@ struct SessionDetailView: View {
         // 第二个经常不 present。
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
+            case .control:
+                SessionControlSheet(
+                    catalog: detail.catalog,
+                    permission: detail.permission,
+                    usage: detail.sync.usage,
+                    selected: detail.sync.displayedModel,
+                    syncStatus: detail.sync.status,
+                    onSelect: { selection in
+                        Task { await detail.sync.selectModel(selection) }
+                    },
+                    onClose: { activeSheet = nil }
+                )
             case .network:
                 networkSheet
             case .usage:
@@ -473,6 +485,7 @@ struct SessionDetailView: View {
     /// 本屏四个展开面。合成一个 `.sheet(item:)` 的 id。
     /// 组网设置不在其中：详情只展示组网事实，配置入口在设置页（未就绪时整屏就是配置页）。
     private enum DetailSheet: String, Identifiable {
+        case control
         case network
         case usage
         case approvals
