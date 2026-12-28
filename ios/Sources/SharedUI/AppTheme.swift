@@ -188,12 +188,10 @@ enum AppTheme {
     }
 
     enum Radius {
-        static let sheet: CGFloat = 32
         static let composer: CGFloat = 28
         static let card: CGFloat = 24
         static let cardLarge: CGFloat = 26
         static let control: CGFloat = 18
-        static let compact: CGFloat = 14
     }
 
     enum Typography {
@@ -225,7 +223,6 @@ enum AppTheme {
 
     enum Motion {
         static let press: Animation = .easeOut(duration: 0.12)
-        static let panel: Animation = .spring(response: 0.32, dampingFraction: 0.86)
     }
 
     static var primaryFill: LinearGradient {
