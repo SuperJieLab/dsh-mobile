@@ -18,9 +18,7 @@ struct QuestionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("DSH 有问题要问你", systemImage: "questionmark.bubble.fill")
-                .font(.caption)
-                .foregroundStyle(.blue)
+            StatusCapsule("DSH 有问题要问你", systemImage: "questionmark.bubble.fill", tone: .attention)
 
             ForEach(model.visibleQuestions) { question in
                 questionBlock(question)
@@ -44,9 +42,8 @@ struct QuestionCard: View {
                     onSubmit(selections)
                 } label: {
                     Text("提交")
-                        .font(.subheadline.weight(.semibold))
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PrimaryActionButtonStyle())
                 .disabled(!model.canSubmit(selections))
             }
         }

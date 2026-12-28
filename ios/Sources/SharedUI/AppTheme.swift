@@ -8,6 +8,7 @@
  */
 import SwiftUI
 import UIKit
+import CoreText
 
 struct RGBColor: Equatable, Sendable {
     let red: Double
@@ -115,6 +116,45 @@ struct ThemeTextStyle: Equatable {
     }
 }
 
+private extension DynamicTypeSize {
+    var contentSizeCategory: UIContentSizeCategory {
+        switch self {
+        case .xSmall: .extraSmall
+        case .small: .small
+        case .medium: .medium
+        case .large: .large
+        case .xLarge: .extraLarge
+        case .xxLarge: .extraExtraLarge
+        case .xxxLarge: .extraExtraExtraLarge
+        case .accessibility1: .accessibilityMedium
+        case .accessibility2: .accessibilityLarge
+        case .accessibility3: .accessibilityExtraLarge
+        case .accessibility4: .accessibilityExtraExtraLarge
+        case .accessibility5: .accessibilityExtraExtraExtraLarge
+        @unknown default: .large
+        }
+    }
+}
+
+private struct ThemeFontModifier: ViewModifier {
+    let style: ThemeTextStyle
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        let resolved = style.resolved(for: dynamicTypeSize.contentSizeCategory)
+        content
+            .font(Font(resolved.font as CTFont))
+            .lineSpacing(resolved.lineSpacing)
+    }
+}
+
+extension View {
+    /// Apply a theme text role, scaled through the current Dynamic Type category.
+    func appFont(_ style: ThemeTextStyle) -> some View {
+        modifier(ThemeFontModifier(style: style))
+    }
+}
+
 enum AppTheme {
     enum Palette {
         static let pageTop = ThemeColor(light: 0xF8FBFF, dark: 0x121D30)
@@ -186,5 +226,13 @@ enum AppTheme {
     enum Motion {
         static let press: Animation = .easeOut(duration: 0.12)
         static let panel: Animation = .spring(response: 0.32, dampingFraction: 0.86)
+    }
+
+    static var primaryFill: LinearGradient {
+        LinearGradient(
+            colors: [Palette.primaryStart.color, Palette.primaryEnd.color],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
 }

@@ -9,9 +9,7 @@ struct ApprovalCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("DSH 请求批准", systemImage: "hand.raised.fill")
-                .font(.caption)
-                .foregroundStyle(.orange)
+            StatusCapsule("DSH 请求批准", systemImage: "hand.raised.fill", tone: .attention)
 
             Text(approval.toolName)
                 .font(.subheadline.weight(.semibold))
@@ -45,7 +43,7 @@ struct ApprovalCard: View {
                         Text("允许一次")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PrimaryActionButtonStyle())
 
                     Button {
                         onAnswer(.rejected)
@@ -53,7 +51,7 @@ struct ApprovalCard: View {
                         Text("拒绝")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(SecondaryActionButtonStyle())
                 }
             }
         }
