@@ -112,6 +112,12 @@ final class SessionDetailState {
     /// 内容还没到 —— 此刻不挂 List（理由见视图：空列表先出现会让初始布局落在顶部）。
     var isTranscriptEmpty: Bool { sync.eventCount == 0 }
 
+    /// 顶部「正在运行」的读法：读全部 snapshot 节点（含 hidden）的 assistant 与 tool 状态，
+    /// 不用只含可见节点的 `sync.nodes`。
+    var hasRunningActivity: Bool {
+        SessionActivity.hasRunningActivity(in: sync.snapshot.nodes)
+    }
+
     /// 本会话还挂着的卡。表按会话分组，这一屏只取这一栏。
     var pendingApprovals: [ApprovalTable.Entry] { approvals.pending(in: sessionId) }
 
