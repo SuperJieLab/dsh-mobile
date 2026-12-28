@@ -100,13 +100,21 @@ struct SessionControlSheet: View {
                             .font(.footnote)
                             .foregroundStyle(AppTheme.Palette.inkSecondary.color)
                     } else {
-                        Picker("推理等级", selection: levelBinding(menu)) {
-                            ForEach(menu.levels) { level in
-                                Text(level.label.text).tag(level.id)
+                        HStack(spacing: 8) {
+                            Text("推理等级")
+                                .font(.subheadline)
+                                .foregroundStyle(AppTheme.Palette.ink.color)
+                            Spacer(minLength: 8)
+                            Picker("推理等级", selection: levelBinding(menu)) {
+                                ForEach(menu.levels) { level in
+                                    Text(level.label.text).tag(level.id)
+                                }
                             }
+                            .pickerStyle(.menu)
+                            .labelsHidden()
+                            .tint(AppTheme.Palette.infoText.color)
+                            .disabled(menu.selectedLevelID == nil)
                         }
-                        .pickerStyle(.menu)
-                        .disabled(menu.selectedLevelID == nil)
                     }
                 }
             }
