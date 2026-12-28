@@ -112,6 +112,9 @@ final class ApprovalStore {
         table.pending(in: sessionId)
     }
 
+    /// 当前全部待处理的只读拷贝 —— 首页跨会话汇总读这个，不另存一份。
+    var pendingEntries: [ApprovalTable.Entry] { table.entries }
+
     func state(for identity: String) -> AnswerState? {
         states[identity]
     }

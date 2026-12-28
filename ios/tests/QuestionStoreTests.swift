@@ -135,4 +135,20 @@ final class QuestionStoreTests: XCTestCase {
         XCTAssertEqual(answerer.calls.count, 0, "注定被拒的请求不发")
         XCTAssertEqual(store.state(for: "q1"), .unknown, "但要说「不知道结果」，不是「没做过」")
     }
+
+    /// 跨会话全部待处理：保留到达顺序，取消只剩其它，clear 后空。
+    func testPendingEntriesSpansSessionsAndTracksCancelAndClear() {
+        let store = QuestionStore(answerer: FakeAnswerer())
+        store.receive(payload("q1", sessionId: "s1"))
+        store.receive(payload("q2", sessionId: "s2"))
+
+        XCTAssertEqual(store.pendingEntries.map(\.eventId), ["q1", "q2"])
+
+        store.cancel(eventId: "q1")
+        XCTAssertEqual(store.pendingEntries.map(\.eventId), ["q2"])
+
+        store.clear()
+        XCTAssertTrue(store.pendingEntries.isEmpty)
+        XCTAssertTrue(store.pending(in: "s2").isEmpty)
+    }
 }

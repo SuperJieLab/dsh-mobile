@@ -113,6 +113,9 @@ final class QuestionStore {
     func notice(for sessionId: String) -> String? { notices[sessionId] }
     func pending(in sessionId: String) -> [QuestionTable.Entry] { table.pending(in: sessionId) }
 
+    /// 当前全部待处理的只读拷贝 —— 首页跨会话汇总读这个，不另存一份。
+    var pendingEntries: [QuestionTable.Entry] { table.entries }
+
     /// 提交一张卡。守卫只看「有没有状态」—— 在途、未知、被拒的那一张都不再发第二次。
     func answer(_ entry: QuestionTable.Entry, selections: [String: Selection]) async {
         guard states[entry.eventId] == nil else { return }

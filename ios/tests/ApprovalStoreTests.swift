@@ -115,6 +115,22 @@ final class ApprovalStoreTests: XCTestCase {
         XCTAssertTrue(store.pending(in: "s3").isEmpty)
     }
 
+    /// 跨会话的全部待处理仍是原表的当前值 —— 首屏汇总要读它，不能只读某个会话。
+    func testPendingEntriesSpansSessionsAndTracksCancelAndClear() {
+        let store = ApprovalStore(answerer: FakeAnswerer())
+        store.receive(waterfall(session: "s1", eventId: "e1"))
+        store.receive(waterfall(session: "s2", eventId: "e2"))
+
+        XCTAssertEqual(store.pendingEntries.map(\.eventId), ["e1", "e2"])
+
+        store.cancel(eventId: "e1")
+        XCTAssertEqual(store.pendingEntries.map(\.eventId), ["e2"])
+
+        store.clear()
+        XCTAssertTrue(store.pendingEntries.isEmpty)
+        XCTAssertTrue(store.pending(in: "s2").isEmpty)
+    }
+
     /// 取消把那张卡与它的状态一起清掉 —— 状态字典里不该留看不见的旧值。
     func testCancelRemovesTheEntryAndItsAnswerState() {
         let store = ApprovalStore(answerer: FakeAnswerer())
