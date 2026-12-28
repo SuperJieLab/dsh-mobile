@@ -12,7 +12,7 @@ struct SessionDetailView: View {
     @State private var isFollowingBottom = true
     /// 这一拍是不是用户的手在带着列表走。只有它和「离开底部」同时成立，才算「用户想读历史」。
     @State private var isUserDrivingScroll = false
-    /// 本屏四个展开面。共用一个 `.sheet(item:)` 的理由见 `body` 里那段注释。
+    /// 本屏三个展开面。共用一个 `.sheet(item:)` 的理由见 `body` 里那段注释。
     @State private var activeSheet: DetailSheet?
     /// 输入框有没有焦点：打字时功能条收起，把高度让给内容与键盘。
     @FocusState private var isComposing: Bool
@@ -43,7 +43,7 @@ struct SessionDetailView: View {
         }
         .navigationTitle(detail.title ?? "会话")
         .navigationBarTitleDisplayMode(.inline)
-        // 四个面共用一个 `.sheet(item:)`：两个独立 sheet 在同一事务里「关一个开一个」时，
+        // 三个面共用一个 `.sheet(item:)`：两个独立 sheet 在同一事务里「关一个开一个」时，
         // 第二个经常不 present。
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
@@ -98,7 +98,6 @@ struct SessionDetailView: View {
                     Text(SessionActivityText.primary(activity: activity, syncStatus: detail.sync.status))
                         .appFont(AppTheme.Typography.title)
                         .foregroundStyle(activityTint)
-                        .lineLimit(2)
                 }
 
                 Spacer(minLength: 8)
@@ -108,7 +107,6 @@ struct SessionDetailView: View {
                         Text(detailLine)
                             .font(.footnote)
                             .foregroundStyle(AppTheme.Palette.attention.color)
-                            .lineLimit(2)
                     }
                 } else {
                     Button {
@@ -305,7 +303,7 @@ struct SessionDetailView: View {
 
     // MARK: - 底栏
 
-    /// 底栏分五段：审批卡 → 告知 → 命令候选 → 功能条 → 输入行。
+    /// 底栏顺序：审批 / 问题卡 → 告知 → 命令候选 → 当前值 → 输入行。
     /// 命令候选贴近输入框：它是「当前这一行」的补充。
     private var bottomBars: some View {
         VStack(spacing: 0) {
@@ -424,9 +422,8 @@ struct SessionDetailView: View {
         }
     }
 
-    /// 「内容没能接上 / 已清空重来」的告知，挂在**不随内容滚动**的底栏里。
-    /// 同步状态行在 List 的 footer（跟着内容滚），用户往回翻时正好看不见，
-    /// 而那正是最需要看见的时候。
+    /// 「内容没能接上 / 已清空重来」的告知挂在**不随内容滚动**的底栏里；
+    /// 顶部状态带已经承接运行 / 等待 / 同步状态，这里仍保留重置的具体原因与恢复办法。
     private func noticeRow(_ notice: ResyncNotice) -> some View {
         Label {
             Text(notice.line)
@@ -440,7 +437,7 @@ struct SessionDetailView: View {
         .padding(.bottom, 4)
     }
 
-    /// 切权限失败那一行。橙色、不带图标 —— 它不是「内容接不上」，是一次动作没成。
+    /// 切权限失败那一行。危险色、不带图标 —— 它不是「内容接不上」，是一次动作没成。
     private func permissionFailureRow(_ line: String) -> some View {
         Text(line)
             .font(.footnote)
@@ -464,7 +461,6 @@ struct SessionDetailView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "shield")
                         Text(permissionName)
-                            .lineLimit(2)
                             .multilineTextAlignment(.trailing)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.caption2)
@@ -580,7 +576,7 @@ struct SessionDetailView: View {
         .presentationDetents([.medium, .large])
     }
 
-    /// 本屏四个展开面。合成一个 `.sheet(item:)` 的 id。
+    /// 本屏三个展开面。合成一个 `.sheet(item:)` 的 id。
     /// 组网设置不在其中：详情只展示组网事实，配置入口在设置页（未就绪时整屏就是配置页）。
     private enum DetailSheet: String, Identifiable {
         case control

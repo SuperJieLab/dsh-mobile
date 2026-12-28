@@ -19,7 +19,8 @@ final class SessionActivityTests: XCTestCase {
         )
     }
 
-    private func process(_ status: ToolRow.Status) -> ChatNode {
+    private func process(_ status: ToolRow.Status,
+                         visibility: NodeVisibility = .visible) -> ChatNode {
         let tool = ToolRow(
             callId: "call", name: "Bash", summary: nil, argumentsRaw: nil,
             resultText: nil, errorCode: nil, status: status, step: 1, seq: 1, time: 0
@@ -29,7 +30,7 @@ final class SessionActivityTests: XCTestCase {
             kind: "process",
             businessId: "t1",
             anchorSeq: 2,
-            visibility: .visible,
+            visibility: visibility,
             data: .process(ProcessNodeData(
                 turn: 1, segment: ProcessSegment(hasHeader: true, entries: [.tool(tool)])
             ))
@@ -59,6 +60,9 @@ final class SessionActivityTests: XCTestCase {
                       "hidden 的 assistant 仍可能在跑，不能只看可见节点")
         XCTAssertTrue(SessionActivity.hasRunningActivity(in: [assistant(.settled), process(.running)]),
                       "assistant 定稿之后，仍在跑的工具也要算")
+        XCTAssertTrue(SessionActivity.hasRunningActivity(
+            in: [assistant(.settled), process(.running, visibility: .hidden)]
+        ), "隐藏的过程节点里正在跑的工具也算 — 不能只看 visibleNodes")
         XCTAssertFalse(SessionActivity.hasRunningActivity(in: [assistant(.settled), process(.succeeded)]))
         XCTAssertFalse(SessionActivity.hasRunningActivity(in: []))
     }

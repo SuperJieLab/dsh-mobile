@@ -13,7 +13,6 @@ struct ModelPickerView: View {
             HStack(spacing: 4) {
                 Image(systemName: "cpu")
                 Text(label)
-                    .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption2)

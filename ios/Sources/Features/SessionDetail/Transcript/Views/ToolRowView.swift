@@ -77,7 +77,7 @@ struct ToolRowView: View {
         case .running: return AppTheme.Palette.inkSecondary.color
         case .succeeded: return AppTheme.Palette.success.color
         case .failed: return AppTheme.Palette.danger.color
-        case .interrupted: return AppTheme.Palette.inkTertiary.color
+        case .interrupted: return AppTheme.Palette.inkSecondary.color
         }
     }
 

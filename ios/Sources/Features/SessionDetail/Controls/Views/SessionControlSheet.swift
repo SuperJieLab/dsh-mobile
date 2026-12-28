@@ -75,13 +75,14 @@ struct SessionControlSheet: View {
                     .font(.footnote)
                     .foregroundStyle(AppTheme.Palette.danger.color)
                 Button("重试") { Task { await catalog.reload() } }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
 
             case .ready:
                 NavigationLink(value: Page.models) {
                     HStack(spacing: 8) {
                         Image(systemName: "cpu")
                         Text(currentModelName)
-                            .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 8)
                         Image(systemName: "chevron.right")
@@ -113,6 +114,8 @@ struct SessionControlSheet: View {
                             .pickerStyle(.menu)
                             .labelsHidden()
                             .tint(AppTheme.Palette.infoText.color)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
                             .disabled(menu.selectedLevelID == nil)
                         }
                     }
@@ -155,6 +158,8 @@ struct SessionControlSheet: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     Button("重试") { Task { await catalog.reload() } }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .padding()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -202,6 +207,8 @@ struct SessionControlSheet: View {
                                 .foregroundStyle(AppTheme.Palette.inkSecondary.color)
                         }
                         Button("重试") { Task { await catalog.reload() } }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                     }
                 }
             }
@@ -222,46 +229,66 @@ struct SessionControlSheet: View {
             }
             .font(.subheadline)
 
-            if let line = permission.outcomeLine {
-                Text(line)
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.Palette.danger.color)
-            }
-            if let failure = permission.failureLine {
-                Text(failure)
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.Palette.danger.color)
-            }
-
-            ForEach(permission.choices) { choice in
-                Button {
-                    pick(choice)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: choice.isSelected ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(choice.isSelected
-                                             ? AppTheme.Palette.infoText.color
-                                             : AppTheme.Palette.inkTertiary.color)
-                        Text(choice.label.text)
-                        Spacer(minLength: 0)
-                    }
-                    .font(.subheadline)
-                    .contentShape(Rectangle())
-                    .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-            }
-
-            if permission.choices.contains(where: \.needsConfirmation) {
-                Text("切到「完全权限」或「自动审查」时会再次确认。")
-                    .font(.footnote)
-                    .foregroundStyle(AppTheme.Palette.inkSecondary.color)
-            }
-
-            if permission.outcome != .ready {
-                Button("重试") { Task { await permission.reload() } }
-            }
+            permissionStatusRows
+            permissionChoiceRows
+            permissionRetry
         }
+    }
+
+    @ViewBuilder
+    private var permissionStatusRows: some View {
+        if let line = permission.outcomeLine {
+            Text(line)
+                .font(.footnote)
+                .foregroundStyle(permissionOutcomeTint)
+        }
+        if let failure = permission.failureLine {
+            Text(failure)
+                .font(.footnote)
+                .foregroundStyle(AppTheme.Palette.danger.color)
+        }
+    }
+
+    @ViewBuilder
+    private var permissionChoiceRows: some View {
+        ForEach(permission.choices) { choice in
+            Button {
+                pick(choice)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: choice.isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(choice.isSelected
+                                         ? AppTheme.Palette.infoText.color
+                                         : AppTheme.Palette.inkTertiary.color)
+                    Text(choice.label.text)
+                    Spacer(minLength: 0)
+                }
+                .font(.subheadline)
+                .contentShape(Rectangle())
+                .frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
+
+        if permission.choices.contains(where: { $0.needsConfirmation }) {
+            Text("切到「完全权限」或「自动审查」时会再次确认。")
+                .font(.footnote)
+                .foregroundStyle(AppTheme.Palette.inkSecondary.color)
+        }
+    }
+
+    @ViewBuilder
+    private var permissionRetry: some View {
+        if case .failed = permission.outcome {
+            Button("重试") { Task { await permission.reload() } }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+    }
+
+    private var permissionOutcomeTint: Color {
+        if case .failed = permission.outcome { return AppTheme.Palette.danger.color }
+        return AppTheme.Palette.inkSecondary.color
     }
 
     private func pick(_ choice: PermissionState.Choice) {

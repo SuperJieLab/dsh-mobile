@@ -30,7 +30,7 @@ struct ComposerStripModel: Equatable {
     enum Tone: Equatable {
         /// 常态：次要色。
         case normal
-        /// 需要看一眼：橙色。断连与中继都用它。
+        /// 需要看一眼：具体语义色由状态带 / 连接提示决定（中继 info、断连 danger）。
         case attention
     }
 
