@@ -23,16 +23,24 @@ struct ConnectionStatusBar: View {
             }
         }
         .font(.footnote)
-        .foregroundStyle(.orange)
-        .tint(.orange)
+        .foregroundStyle(toneForeground)
+        .tint(toneForeground)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay { Capsule().strokeBorder(.orange.opacity(0.3), lineWidth: 0.5) }
-        .shadow(color: .black.opacity(0.15), radius: 12, y: 4)
+        .background(toneSurface, in: Capsule())
+        .overlay { Capsule().strokeBorder(toneForeground.opacity(0.24), lineWidth: 0.5) }
+        .shadow(color: AppTheme.Palette.shadow.color, radius: 12, y: 4)
         .padding(.horizontal, 24)
         .padding(.bottom, 10)
         .frame(maxWidth: .infinity)
+    }
+
+    private var toneForeground: Color {
+        model.canRetry ? AppTheme.Palette.danger.color : AppTheme.Palette.infoText.color
+    }
+
+    private var toneSurface: Color {
+        model.canRetry ? AppTheme.Palette.dangerSurface.color : AppTheme.Palette.blueWash.color
     }
 
     private var content: some View {

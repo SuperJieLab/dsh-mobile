@@ -144,6 +144,8 @@ struct SessionDetailView: View {
                     .id(Self.bottomAnchor)
             }
             .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
             .environment(\.markdownCache, detail.markdownCache)
             // 选择收到整屏一处：逐行挂会给每一行加一层交互层，而容器级挂一次就覆盖全部行。
             .textSelection(.enabled)
@@ -248,7 +250,7 @@ struct SessionDetailView: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 6)
         // 一整块玻璃：内容在里面，边界用圆角裁；外层再让出屏幕边距，于是它浮起来。
-        .modifier(ComposerSurface())
+        .glassSurface(cornerRadius: AppTheme.Radius.composer)
         .padding(.horizontal, 10)
         .padding(.bottom, 6)
     }
@@ -495,19 +497,6 @@ struct SessionDetailView: View {
             return ("exclamationmark.triangle", .orange)
         case .reset:
             return ("arrow.counterclockwise.circle", .red)
-        }
-    }
-}
-
-/// 底栏材质：iOS 26 起用玻璃，以下退回 `.bar`。
-/// 抽成 modifier：availability 分支夹在 body 里会让人以为两态布局不同，其实只是材质。
-private struct ComposerSurface: ViewModifier {
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: .rect(cornerRadius: 26))
-        } else {
-            content.background(.bar, in: .rect(cornerRadius: 26))
         }
     }
 }

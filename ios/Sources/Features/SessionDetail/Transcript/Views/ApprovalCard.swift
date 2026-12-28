@@ -59,10 +59,6 @@ struct ApprovalCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 14))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(Color.orange.opacity(0.4), lineWidth: 1)
-        )
+        .cardSurface(cornerRadius: AppTheme.Radius.cardLarge)
     }
 }

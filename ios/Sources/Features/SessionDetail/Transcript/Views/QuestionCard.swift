@@ -51,7 +51,7 @@ struct QuestionCard: View {
             }
         }
         .padding(12)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .cardSurface(cornerRadius: AppTheme.Radius.card)
     }
 
     @ViewBuilder

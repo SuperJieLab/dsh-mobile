@@ -21,7 +21,7 @@ struct CommandPalette: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(maxHeight: Self.maxHeight, alignment: .top)
-        .background(.bar, in: RoundedRectangle(cornerRadius: 12))
+        .cardSurface(cornerRadius: AppTheme.Radius.control)
         .padding(.horizontal, 4)
         .padding(.bottom, 6)
     }
