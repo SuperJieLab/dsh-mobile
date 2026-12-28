@@ -61,6 +61,7 @@ private struct ActionButtonBody: View {
 
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         configuration.label
@@ -91,7 +92,9 @@ private struct ActionButtonBody: View {
                 .shadow(color: AppTheme.Palette.shadow.color, radius: 14, x: 0, y: 8)
         case .secondary:
             shape
-                .fill(AppTheme.Palette.surface.color)
+                .fill(reduceTransparency
+                      ? AppTheme.Palette.surfaceOpaque.color
+                      : AppTheme.Palette.surface.color)
                 .overlay(shape.strokeBorder(AppTheme.Palette.contentBorder.color, lineWidth: 1))
         }
     }

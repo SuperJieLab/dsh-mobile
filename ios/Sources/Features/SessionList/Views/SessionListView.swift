@@ -434,6 +434,7 @@ private struct GroupHeaderRow: View {
     let onDelete: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
         HStack(spacing: 6) {
@@ -454,7 +455,9 @@ private struct GroupHeaderRow: View {
                         .foregroundStyle(AppTheme.Palette.inkSecondary.color)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 1)
-                        .background(AppTheme.Palette.surface.color, in: Capsule())
+                        .background(reduceTransparency
+                                        ? AppTheme.Palette.surfaceOpaque.color
+                                        : AppTheme.Palette.surface.color, in: Capsule())
 
                     if isRunning {
                         HStack(spacing: 4) {

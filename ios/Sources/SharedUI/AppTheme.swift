@@ -162,6 +162,8 @@ enum AppTheme {
 
         /// A 75% white content surface over the light page; solid on the dark page.
         static let surface = ThemeColor(light: 0xFFFFFF, dark: 0x162235, lightAlpha: 0.75)
+        /// The opaque fallback when Reduce Transparency is on (surface over pageBottom).
+        static let surfaceOpaque = ThemeColor(light: 0xFCFDFE, dark: 0x162235)
 
         static let ink = ThemeColor(light: 0x152238, dark: 0xF2F7FF)
         static let inkSecondary = ThemeColor(light: 0x52647C, dark: 0xA9B8CF)

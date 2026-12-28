@@ -12,6 +12,8 @@ struct CommandPalette: View {
     /// 选中一条：把回填好的草稿交出去。
     let onPick: (CommandDescriptor) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     /// 面板高度上限：给输入框与消息流都留位置，别让候选把整屏占满。
     private static let maxHeight: CGFloat = 220
 
@@ -41,6 +43,8 @@ struct CommandPalette: View {
                     .foregroundStyle(.secondary)
                 Button("重试") { Task { await directory.reload() } }
                     .font(.caption)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .padding(8)
 
@@ -86,10 +90,10 @@ struct CommandPalette: View {
                     Text(command.description)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .contentShape(Rectangle())

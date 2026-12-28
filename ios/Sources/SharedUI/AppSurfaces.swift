@@ -31,11 +31,15 @@ struct AppBackground: View {
 
 struct CardSurface: ViewModifier {
     var cornerRadius: CGFloat = AppTheme.Radius.card
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let fill = reduceTransparency
+            ? AppTheme.Palette.surfaceOpaque.color
+            : AppTheme.Palette.surface.color
         content
-            .background(AppTheme.Palette.surface.color, in: shape)
+            .background(fill, in: shape)
             .overlay(shape.strokeBorder(AppTheme.Palette.contentBorder.color, lineWidth: 1))
             .shadow(color: AppTheme.Palette.shadow.color, radius: 18, x: 0, y: 10)
     }
@@ -43,10 +47,16 @@ struct CardSurface: ViewModifier {
 
 struct GlassSurface: ViewModifier {
     let cornerRadius: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if reduceTransparency {
+            content
+                .background(AppTheme.Palette.surfaceOpaque.color, in: shape)
+                .overlay(shape.strokeBorder(AppTheme.Palette.contentBorder.color, lineWidth: 1))
+        } else if #available(iOS 26.0, *) {
             content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
         } else {
             content.background(.bar, in: .rect(cornerRadius: cornerRadius))

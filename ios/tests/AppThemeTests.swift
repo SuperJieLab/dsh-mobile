@@ -114,6 +114,7 @@ final class AppThemeTests: XCTestCase {
             ("pageTop", palette["pageTop"]!),
             ("pageBottom", palette["pageBottom"]!),
             ("surface", surface),
+            ("surfaceOpaque", palette["surfaceOpaque"]!),
         ]
         let foregrounds: [(String, RGBColor)] = [
             ("ink", palette["ink"]!),
@@ -155,6 +156,7 @@ final class AppThemeTests: XCTestCase {
             "pageTop": p.pageTop.resolved(scheme),
             "pageBottom": p.pageBottom.resolved(scheme),
             "surface": p.surface.resolved(scheme),
+            "surfaceOpaque": p.surfaceOpaque.resolved(scheme),
             "ink": p.ink.resolved(scheme),
             "inkSecondary": p.inkSecondary.resolved(scheme),
             "inkTertiary": p.inkTertiary.resolved(scheme),
@@ -184,6 +186,7 @@ final class AppThemeTests: XCTestCase {
                 "pageTop": rgb(0x121D30),
                 "pageBottom": rgb(0x0B111C),
                 "surface": rgb(0x162235),
+                "surfaceOpaque": rgb(0x162235),
                 "ink": rgb(0xF2F7FF),
                 "inkSecondary": rgb(0xA9B8CF),
                 "inkTertiary": rgb(0x9AAAC2),
@@ -207,6 +210,7 @@ final class AppThemeTests: XCTestCase {
             "pageTop": rgb(0xF8FBFF),
             "pageBottom": rgb(0xF2F6FD),
             "surface": rgb(0xFFFFFF, 0.75),
+            "surfaceOpaque": rgb(0xFCFDFE),
             "ink": rgb(0x152238),
             "inkSecondary": rgb(0x52647C),
             "inkTertiary": rgb(0x5F728A),

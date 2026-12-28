@@ -409,6 +409,8 @@ struct SessionDetailView: View {
                 } label: {
                     Text("还有 \(pending.count - 1) 个待批准")
                         .font(.footnote)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .padding(.bottom, 6)
             }
@@ -495,6 +497,8 @@ struct SessionDetailView: View {
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.title2)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .disabled(!detail.composer.canSubmit)
             // 插话（`steer`）的入口只有这一处：长按发送键。用什么手势不在 spec 的

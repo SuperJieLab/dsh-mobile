@@ -97,6 +97,8 @@ private struct DetailBlock: View {
     let title: String
     let text: String
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
@@ -115,7 +117,9 @@ private struct DetailBlock: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AppTheme.Palette.surface.color, in: .rect(cornerRadius: 8))
+        .background(reduceTransparency
+                      ? AppTheme.Palette.surfaceOpaque.color
+                      : AppTheme.Palette.surface.color, in: .rect(cornerRadius: 8))
     }
 
     /// 超长内容截断**并明说** —— 静默丢掉半段结果，比明确说「这里截了」危险得多。

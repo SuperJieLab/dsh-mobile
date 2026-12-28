@@ -69,7 +69,14 @@ struct QuestionCard: View {
 
             TextField(question.options.isEmpty ? "回答" : "其它（可填）", text: customBinding(question), axis: .vertical)
                 .font(.footnote)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .frame(minHeight: 44)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(AppTheme.Palette.surfaceOpaque.color,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(AppTheme.Palette.contentBorder.color, lineWidth: 1))
         }
     }
 
@@ -80,7 +87,9 @@ struct QuestionCard: View {
         } label: {
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: image(for: picked, multi: question.multiSelect))
-                    .foregroundStyle(picked ? .blue : .secondary)
+                    .foregroundStyle(picked
+                                     ? AppTheme.Palette.infoText.color
+                                     : AppTheme.Palette.inkTertiary.color)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(option.label).font(.footnote)
                     // 选项说明（上游的 `description`）—— 与 plan-review 的正文不是一回事。
@@ -90,6 +99,8 @@ struct QuestionCard: View {
                 }
                 Spacer(minLength: 0)
             }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

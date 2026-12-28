@@ -12,6 +12,8 @@ struct ConnectionStatusBar: View {
     /// 重拉一次列表。只在 `model.canRetry` 时被调用。
     let onRetry: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         Group {
             if model.canRetry {
@@ -47,7 +49,7 @@ struct ConnectionStatusBar: View {
         HStack(spacing: 8) {
             Image(systemName: model.systemImage)
             Text(model.text)
-                .lineLimit(1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             // 没有动作时右侧什么都不放 —— 一个点了没事发生的词，比没有更糟。
             if model.canRetry {
                 Text("重试")
@@ -55,6 +57,7 @@ struct ConnectionStatusBar: View {
                     .padding(.leading, 6)
             }
         }
+        .frame(minHeight: 44)
     }
 }
 
