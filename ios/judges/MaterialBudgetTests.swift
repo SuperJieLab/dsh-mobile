@@ -20,15 +20,17 @@ final class MaterialBudgetTests: XCTestCase {
         iosRoot.appendingPathComponent("Sources")
     }
 
-    /// The design's scope: Phase 1 touches these feature areas; pairing, mesh and the wider
-    /// app keep their existing presentation rules.
+    /// Each root has its own floor so a vanished directory cannot hide behind the other roots'
+    /// files and still produce a green aggregate count.
+    private let rootFloors: [(relative: String, minimum: Int)] = [
+        ("Features/SessionList", 10),
+        ("Features/SessionDetail", 50),
+        ("Features/Settings", 3),
+        ("SharedUI", 4),
+    ]
+
     private var scannedRoots: [URL] {
-        [
-            sourcesRoot.appendingPathComponent("Features/SessionList"),
-            sourcesRoot.appendingPathComponent("Features/SessionDetail"),
-            sourcesRoot.appendingPathComponent("Features/Settings"),
-            sourcesRoot.appendingPathComponent("SharedUI"),
-        ]
+        rootFloors.map { sourcesRoot.appendingPathComponent($0.relative) }
     }
 
     private let allowedMaterialFile = "SharedUI/AppSurfaces.swift"
@@ -43,6 +45,7 @@ final class MaterialBudgetTests: XCTestCase {
 
     /// Direct material / glass writing is allowed only in the shared surface file.
     func testOnlySharedSurfaceUsesSystemMaterials() throws {
+        assertScannedRootsAlive()
         let files = swiftFiles(under: scannedRoots)
         XCTAssertGreaterThanOrEqual(files.count, 70,
                                     "只扫到 \(files.count) 个文件 —— 路径推算或范围错了？")
@@ -68,6 +71,7 @@ final class MaterialBudgetTests: XCTestCase {
     /// A floating surface has to be registered here when it is first used. Both a new file and
     /// an extra call in an already registered file fail until the declared count is updated.
     func testGlassSurfaceCallSitesAreDeclared() throws {
+        assertScannedRootsAlive()
         let declared = [
             "Features/SessionDetail/Root/Views/SessionDetailView.swift": 1,
         ]
@@ -87,6 +91,16 @@ final class MaterialBudgetTests: XCTestCase {
         }
         XCTAssertGreaterThan(calls.values.reduce(0) { $0 + $1.count }, 0,
                              "扫描没有找到已登记的 .glassSurface 调用 —— 反证失败")
+    }
+
+    private func assertScannedRootsAlive() {
+        for root in rootFloors {
+            let files = swiftFiles(under: [sourcesRoot.appendingPathComponent(root.relative)])
+            XCTAssertGreaterThanOrEqual(
+                files.count, root.minimum,
+                "扫描根 \(root.relative) 只剩 \(files.count) 个 swift 文件（至少应有 \(root.minimum) 个）"
+            )
+        }
     }
 
     private func relativePath(of file: URL) -> String {

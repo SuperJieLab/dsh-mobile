@@ -19,6 +19,17 @@ struct SecondaryActionButtonStyle: ButtonStyle {
     }
 }
 
+enum ActionFeedback {
+    static func opacity(isPressed: Bool, isEnabled: Bool) -> Double {
+        guard isEnabled else { return 0.45 }
+        return isPressed ? 0.92 : 1
+    }
+
+    static func scale(isPressed: Bool, reduceMotion: Bool) -> CGFloat {
+        isPressed && !reduceMotion ? 0.98 : 1
+    }
+}
+
 private enum ActionButtonKind {
     case primary
     case secondary
@@ -38,8 +49,8 @@ private struct ActionButtonBody: View {
             .frame(maxWidth: .infinity, minHeight: 44)
             .padding(.horizontal, 16)
             .background(background)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.92 : 1) : 0.45)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .opacity(ActionFeedback.opacity(isPressed: configuration.isPressed, isEnabled: isEnabled))
+            .scaleEffect(ActionFeedback.scale(isPressed: configuration.isPressed, reduceMotion: reduceMotion))
             .animation(reduceMotion ? nil : AppTheme.Motion.press, value: configuration.isPressed)
     }
 

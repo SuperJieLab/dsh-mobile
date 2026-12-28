@@ -21,6 +21,23 @@ final class AppThemeTests: XCTestCase {
         }
     }
 
+    func testThemeColorDefaultsToLightForUnspecifiedStyle() {
+        XCTAssertEqual(AppTheme.Palette.ink.resolved(UIUserInterfaceStyle.unspecified),
+                       AppTheme.Palette.ink.light)
+        XCTAssertEqual(AppTheme.Palette.ink.resolved(UIUserInterfaceStyle.dark),
+                       AppTheme.Palette.ink.dark)
+    }
+
+    func testActionPressFeedbackRespectsReduceMotion() {
+        XCTAssertEqual(ActionFeedback.scale(isPressed: false, reduceMotion: false), 1)
+        XCTAssertEqual(ActionFeedback.scale(isPressed: true, reduceMotion: false), 0.98)
+        XCTAssertEqual(ActionFeedback.scale(isPressed: true, reduceMotion: true), 1)
+
+        XCTAssertEqual(ActionFeedback.opacity(isPressed: false, isEnabled: true), 1)
+        XCTAssertEqual(ActionFeedback.opacity(isPressed: true, isEnabled: true), 0.92)
+        XCTAssertEqual(ActionFeedback.opacity(isPressed: false, isEnabled: false), 0.45)
+    }
+
     func testTypographyBaseMetrics() {
         let display = AppTheme.Typography.display
         XCTAssertEqual(display.baseSize, 31)
