@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// 模型选择按钮：功能条中间那一格。
-/// 它只负责「显示当前是什么 + 点开一个入口」—— 模型列表与推理等级都在 `ModelSheetView` 里。
+/// 底部的当前模型按钮：只负责「显示当前是什么 + 点开运行控制」。
 struct ModelPickerView: View {
 
     /// 宿主算好的显示名（「模型名 · 等级名」）。
@@ -14,14 +13,17 @@ struct ModelPickerView: View {
             HStack(spacing: 4) {
                 Image(systemName: "cpu")
                 Text(label)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption2)
             }
             .font(.footnote)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.Palette.inkSecondary.color)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("模型：\(label)，打开运行控制")
     }
 }

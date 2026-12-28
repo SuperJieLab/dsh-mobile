@@ -14,8 +14,6 @@ struct SessionDetailView: View {
     @State private var isUserDrivingScroll = false
     /// 本屏四个展开面。共用一个 `.sheet(item:)` 的理由见 `body` 里那段注释。
     @State private var activeSheet: DetailSheet?
-    /// 等着确认的那一档。危险档位（完全权限 / 自动审查）先落在这里，确认后才发请求。
-    @State private var confirming: PermissionState.Choice?
     /// 输入框有没有焦点：打字时功能条收起，把高度让给内容与键盘。
     @FocusState private var isComposing: Bool
 
@@ -63,38 +61,10 @@ struct SessionDetailView: View {
                 )
             case .network:
                 networkSheet
-            case .usage:
-                UsageSheet(usage: detail.sync.usage)
             case .approvals:
                 allApprovalsSheet
-            case .model:
-                ModelSheetView(
-                    catalog: detail.catalog,
-                    selected: detail.sync.displayedModel,
-                    onSelect: { selection in Task { await detail.sync.selectModel(selection) } },
-                    onClose: { activeSheet = nil }
-                )
             }
         }
-        // 危险档位的确认。文案来自 `Controls/Display/PermissionText.swift`，
-        // 缺文案的档位不该走到这里
-        // （`pick` 只在 `needsConfirmation` 时置位，而那个集合里的每一档都有文案）。
-        .alert(confirming?.confirmation?.title ?? "", isPresented: isConfirming, presenting: confirming) { choice in
-            Button(choice.confirmation?.confirm ?? "") {
-                Task { await detail.permission.choose(choice.value) }
-            }
-            Button(PermissionState.Choice.cancel, role: .cancel) { confirming = nil }
-        } message: { choice in
-            Text(choice.confirmation?.message ?? "")
-        }
-    }
-
-    /// 确认框开着没有 —— `confirming` 是唯一出处，关掉它即关闭。
-    private var isConfirming: Binding<Bool> {
-        Binding(
-            get: { confirming != nil },
-            set: { if !$0 { confirming = nil } }
-        )
     }
 
     /// 本会话此刻的活动：等待优先于运行；由 snapshot 的全部节点（含 hidden）判。
@@ -359,15 +329,8 @@ struct SessionDetailView: View {
                 }
             }
 
-            if !isComposing {
-                ComposerStrip(
-                    model: detail.stripModel(),
-                    permissionChoices: detail.permission.choices,
-                    onSelectPermission: pick,
-                    onTapModel: { activeSheet = .model },
-                    onTapNetwork: { activeSheet = .network },
-                    onTapUsage: { activeSheet = .usage }
-                )
+            if !isComposing && !activity.isWaiting {
+                quickValues
             }
 
             composerRow
@@ -487,16 +450,36 @@ struct SessionDetailView: View {
             .padding(.bottom, 4)
     }
 
-    // MARK: - 权限
-
-    /// 点一档：危险档位先过一次确认，其余直接切。
-    /// 「哪几档危险」是判定（`Choice.needsConfirmation`），视图不比对字符串。
-    private func pick(_ choice: PermissionState.Choice) {
-        if choice.needsConfirmation {
-            confirming = choice
-        } else {
-            Task { await detail.permission.choose(choice.value) }
+    /// 底部只露模型 / 权限的当前值；两枚按钮都打开同一个运行控制半张。
+    /// 等待决策或正在输入时，这一行让位给输入 / 决策区。
+    private var quickValues: some View {
+        let model = detail.stripModel()
+        return HStack(spacing: 12) {
+            ModelPickerView(label: model.modelLabel) { activeSheet = .control }
+            Spacer(minLength: 8)
+            if let permissionName = model.permissionName {
+                Button {
+                    activeSheet = .control
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "shield")
+                        Text(permissionName)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.trailing)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.caption2)
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(AppTheme.Palette.inkSecondary.color)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("权限：\(permissionName)，打开运行控制")
+            }
         }
+        .padding(.horizontal, 4)
+        .frame(minHeight: 44)
     }
 
     /// 输入行：宽度全给输入框，发送键在最右。输入框不带边框 —— 它坐在玻璃上，再加描边就是两层皮。
@@ -505,7 +488,7 @@ struct SessionDetailView: View {
         // 局部 `@Bindable`：`@State` 的 `$` 只到对象这一层，取属性绑定要再包一次。
         @Bindable var composer = detail.composer
         HStack(spacing: 6) {
-            TextField("发一条指令给 DSH…", text: $composer.text, axis: .vertical)
+            TextField(activity.isWaiting ? "先补充一句…" : "发一条指令给 DSH…", text: $composer.text, axis: .vertical)
                 .lineLimit(1...4)
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 10)
@@ -602,9 +585,7 @@ struct SessionDetailView: View {
     private enum DetailSheet: String, Identifiable {
         case control
         case network
-        case usage
         case approvals
-        case model
 
         var id: String { rawValue }
     }

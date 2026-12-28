@@ -82,11 +82,6 @@ final class ComposerStripTests: XCTestCase {
     }
 
     /// 颜色映射单独断言：上面十二条全绿时，把 `.attention` 改成绿色也发现不了。
-    func testToneMapsToColour() {
-        XCTAssertEqual(ComposerStrip.tint(.attention), Color.orange)
-        XCTAssertEqual(ComposerStrip.tint(.normal), Color.secondary)
-    }
-
     /// 没有读数时占位，不消失 —— 消失会让模型格横向挪一次，进屏头几百毫秒抖一下。
     func testUsageCellKeepsPlaceWhenEmpty() {
         let empty = ComposerStripModel.make(phase: .ready, mesh: .ready, carrier: .direct,

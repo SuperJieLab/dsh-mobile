@@ -634,7 +634,7 @@ final class LayeringTests: XCTestCase {
             }
         }
         // 阳性读数：解析失效（正则写错、路径推算错）时这一条会先红，而不是让上面静默通过。
-        XCTAssertGreaterThanOrEqual(scanned, 30, "只解析出 \(scanned) 个 Views 声明 —— 先怀疑正则或路径")
+        XCTAssertGreaterThanOrEqual(scanned, 27, "只解析出 \(scanned) 个 Views 声明 —— 先怀疑正则或路径")
     }
 
     // MARK: - 断言 5–7：Core 与线上形状的方向
@@ -1878,7 +1878,7 @@ final class LayeringTests: XCTestCase {
                 }
             }
         }
-        XCTAssertGreaterThanOrEqual(scanned, 25, "只扫到 \(scanned) 个 Views 文件 —— 先怀疑路径推算")
+        XCTAssertGreaterThanOrEqual(scanned, 23, "只扫到 \(scanned) 个 Views 文件 —— 先怀疑路径推算")
         XCTAssertEqual(hits, 0, "视图里还有取数赋值")
     }
 

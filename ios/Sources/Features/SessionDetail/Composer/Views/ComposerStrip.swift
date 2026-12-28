@@ -1,133 +1,6 @@
-import SwiftUI
+import Foundation
 
-/// composer 上方那一排：网络 / 模型 / 权限 / 占用。
-///
-/// 四格的显示值由 `ComposerStripModel` 承载（纯值，宿主算好传进来），本视图只把它们画出来。
-/// 固定高度：输入框不随连接态、占用多少、权限是哪档上下跳。
-struct ComposerStrip: View {
-
-    let model: ComposerStripModel
-    /// 权限那一格能点的项与当前档。空数组 = 没有可选项（格子仍在，点不开）。
-    let permissionChoices: [PermissionState.Choice]
-    let onSelectPermission: (PermissionState.Choice) -> Void
-    /// 点模型格：打开模型面（列表 + 该模型的设置）。内容由宿主的面持有。
-    let onTapModel: () -> Void
-    let onTapNetwork: () -> Void
-    let onTapUsage: () -> Void
-
-    /// 固定 54pt（两行）。分两行是因为四个格横排装不下 —— 模型名按显示名算要 197pt，
-    /// 而一行只剩 167pt。两行之后每行都宽松，谁都不用截断。
-    static let height: CGFloat = 54
-
-    /// 网络格定宽（按最长的「连接中…」算）。不定宽的话，「直连」与「重连中…」差十来个点，
-    /// 每次断连 / 恢复模型格都会横移一次。
-    private static let networkWidth: CGFloat = 64
-    /// 权限格定宽 —— 按最长的「工作区内修改」六个字（footnote）加一个图标算。
-    /// 档位名长短差得多，不定宽会让模型格随档位横移。
-    private static let permissionWidth: CGFloat = 96
-    /// 占用格定宽 —— 按「图标 + 15%」算。不定宽的话 `15%` 与 `--` 宽度不同，
-    /// 左列的文字会随读数横跳。
-    private static let usageWidth: CGFloat = 56
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            // 左列：两个状态数字，左对齐。
-            VStack(alignment: .leading, spacing: 6) {
-                Button(action: onTapNetwork) {
-                    Label(model.network.text, systemImage: model.network.systemImage)
-                        .font(.footnote)
-                        .foregroundStyle(Self.tint(model.network.tone))
-                        .lineLimit(1)
-                }
-                .buttonStyle(.plain)
-                .frame(width: Self.networkWidth, alignment: .leading)
-
-                Button(action: onTapUsage) {
-                    // 图标与另外三格对齐 —— 四格里只有它是纯数字，没有图标会显得掉队。
-                    HStack(spacing: 4) {
-                        Image(systemName: "chart.pie")
-                        Text(model.usageText)
-                            .monospacedDigit()
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(model.usageIsEmpty ? Color.secondary.opacity(0.55) : Color.secondary)
-                }
-                .buttonStyle(.plain)
-                .frame(width: Self.usageWidth, alignment: .leading)
-            }
-
-            Spacer(minLength: 8)
-
-            // 右列：两段内容，右对齐 —— 与左列的数字分列两侧。
-            // 权限在上、模型在下：模型带箭头，托底比压顶稳；而且「用量 / 模型」同排，
-            // 两格都是「这一轮消耗了什么」。
-            VStack(alignment: .trailing, spacing: 6) {
-                // 没有权限服务的装配里这一格根本不出现（`permissionName == nil`）——
-                // 留一个空位等于告诉用户「这里本来有东西」。
-                if let permissionName = model.permissionName {
-                    PermissionCell(label: permissionName,
-                                   choices: permissionChoices,
-                                   onSelect: onSelectPermission)
-                        .frame(width: Self.permissionWidth, alignment: .trailing)
-                }
-
-                ModelPickerView(label: model.modelLabel, onTap: onTapModel)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.height)
-    }
-
-    /// 三档颜色只在这里映射：值类型只回答「要不要被看见」，颜色是视图的事。
-    /// 提成静态是为了让它可断言 —— 否则 `.attention` 改成绿色也全绿。
-    static func tint(_ tone: ComposerStripModel.Tone) -> Color {
-        switch tone {
-        case .normal: return .secondary
-        case .attention: return .orange
-        }
-    }
-}
-
-/// 权限那一格：一个短标签，点开是当前能选的档位。
-///
-/// 用 `Menu` 而不是推一个 sheet：选择型的面不该多一层（与模型格同口径）。档位名带勾，
-/// 一眼看出现在是哪档。**没有可选项时置灰**（不是隐藏）—— 隐藏会让模型格横移。
-private struct PermissionCell: View {
-    let label: String
-    let choices: [PermissionState.Choice]
-    let onSelect: (PermissionState.Choice) -> Void
-
-    var body: some View {
-        Menu {
-            ForEach(choices) { choice in
-                Button {
-                    onSelect(choice)
-                } label: {
-                    // 勾只标当前那一档：`isSelected` 由状态层判定，视图不比对字符串。
-                    if choice.isSelected {
-                        Label(choice.label.text, systemImage: "checkmark")
-                    } else {
-                        Text(choice.label.text)
-                    }
-                }
-            }
-        } label: {
-            // 图标让这一格与上行的网络格左边缘对齐 —— 两行都从图标起笔。
-            HStack(spacing: 4) {
-                Image(systemName: "shield")
-                Text(label)
-                    .lineLimit(1)
-            }
-            .font(.footnote)
-            .foregroundStyle(choices.isEmpty ? Color.secondary.opacity(0.55) : Color.secondary)
-        }
-        .disabled(choices.isEmpty)
-    }
-}
-
-/// 功能条四格的显示值 —— 纯值，宿主算好，视图只画。
+/// 会话控制显示值（旧名 ComposerStripModel）—— 顶部状态带与底部当前值共用的纯值。
 ///
 /// 各格分开：网络格单独成类型，因为它的映射是唯一有分歧的地方（异常靠文字、不靠图标）；
 /// 其余几格只是一段文案。分开之后测试可以对每一格单独下断言。
@@ -170,7 +43,7 @@ struct ComposerStripModel: Equatable {
 
 extension ComposerStripModel {
 
-    /// 四格的**唯一**映射入口 —— 视图与测试都从这里拿值。
+    /// 控制显示值的唯一映射入口 —— 顶部状态带 / 底部当前值与测试都从这里拿值。
     ///
     /// `permissionName` 的默认值是 `nil`（整格不画）：漏传时宁可不显示，也不显示一个假档位。
     static func make(phase: ConnectionPhase,
@@ -255,33 +128,3 @@ extension ComposerStripModel {
     }
 }
 
-#Preview("功能条 · 单行") {
-    VStack(spacing: 0) {
-        Spacer()
-        ComposerStrip(model: .preview,
-                      permissionChoices: [],
-                      onSelectPermission: { _ in },
-                      onTapModel: {},
-                      onTapNetwork: {},
-                      onTapUsage: {})
-        // 假的输入框：只为看功能条与它的相对高度。
-        RoundedRectangle(cornerRadius: 20)
-            .fill(.quaternary)
-            .frame(height: 44)
-            .padding(.horizontal, 16)
-            .padding(.bottom, 8)
-    }
-}
-
-extension ComposerStripModel {
-    /// 预览用的一组值 —— 模型名取真实的长度（「DeepSeek V4.1 Flash · 高」），
-    /// 短名字测不出挤压。
-    static let preview = ComposerStripModel(
-        network: .init(text: carrierPathText(.direct), systemImage: "wifi", tone: .normal),
-        modelName: "DeepSeek V4.1 Flash",
-        effortName: "高",
-        permissionName: "工作区内修改",
-        usageText: "23%",
-        usageIsEmpty: false
-    )
-}
