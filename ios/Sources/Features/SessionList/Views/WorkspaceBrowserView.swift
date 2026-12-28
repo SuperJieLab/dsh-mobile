@@ -6,6 +6,8 @@ struct WorkspaceBrowserView: View {
     let list: SessionListState
     let onClose: () -> Void
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -164,7 +166,9 @@ struct WorkspaceBrowserView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
         }
-        .background(AppTheme.Palette.surface.color)
+        .background(reduceTransparency
+                    ? AppTheme.Palette.surfaceOpaque.color
+                    : AppTheme.Palette.surface.color)
     }
 
     private func browse(_ path: String) {
