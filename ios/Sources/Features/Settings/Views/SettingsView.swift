@@ -129,6 +129,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("诊断与操作历史")
+            .accessibilityValue(diagnosticsExpanded ? "已展开" : "已折叠")
 
             if diagnosticsExpanded {
                 Rectangle()

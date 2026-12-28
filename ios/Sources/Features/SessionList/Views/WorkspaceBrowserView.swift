@@ -62,11 +62,14 @@ struct WorkspaceBrowserView: View {
                             .foregroundStyle(crumb.path == listing.path
                                              ? AppTheme.Palette.ink.color
                                              : AppTheme.Palette.infoText.color)
-                            .frame(minHeight: 44)
+                            .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(crumb.path == listing.path)
+                    .accessibilityLabel(crumb.path == listing.path
+                                        ? "当前路径：\(crumb.path)"
+                                        : "前往 \(crumb.path)")
                     if index < listing.crumbs.count - 1 {
                         Image(systemName: "chevron.right")
                             .font(.caption2.weight(.semibold))
@@ -159,7 +162,15 @@ struct WorkspaceBrowserView: View {
                     submitCurrentDirectory()
                 }
             } label: {
-                Text(hasOutcome ? "完成" : "在这里新建")
+                HStack(spacing: 8) {
+                    if list.isCreatingWorkspace {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                    Text(hasOutcome
+                         ? "完成"
+                         : list.isCreatingWorkspace ? "正在创建…" : "在这里新建")
+                }
             }
             .buttonStyle(PrimaryActionButtonStyle())
             .disabled(!hasOutcome && (list.directoryListing == nil || list.isCreatingWorkspace))
