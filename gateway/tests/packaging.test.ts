@@ -8,6 +8,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { BUILT_AGAINST } from '../src/host-version.ts'
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const DIST_ENTRY = join(PACKAGE_ROOT, 'dist', 'index.js')
@@ -69,7 +70,8 @@ test('manifest carries public npm identity and DSH metadata', () => {
   assert.equal(pkg.license, 'MIT')
   assert.equal(pkg.publishConfig?.access, 'public')
   assert.equal(pkg.engines?.node, '^22.19.0 || >=24.0.0')
-  assert.equal(pkg.engines?.dsh, '0.3.0-rc.3')
+  assert.equal(pkg.engines?.dsh, '0.3.0-rc.4')
+  assert.equal(pkg.engines?.dsh, BUILT_AGAINST)
   assert.ok(typeof pkg.description === 'string' && pkg.description.trim() !== '')
   assert.equal(pkg.repository?.type, 'git')
   assert.equal(pkg.repository?.directory, 'gateway')

@@ -16,14 +16,14 @@
 # 环境变量：
 #   DSH_PROFILE   装进哪个 profile（默认 web）
 #   DSH_HOME      dsh 的 home 目录（默认 ~/.dsh）
-#   DSH_CMD       用哪个 dsh（默认 `npx --yes @deepseek-ai/dsh@alpha`）
+#   DSH_CMD       用哪个 dsh（默认 `npx --yes @deepseek-ai/dsh@0.3.0-rc.4`）
 #
 set -euo pipefail
 
 PACKAGE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROFILE="${DSH_PROFILE:-web}"
 DSH_HOME="${DSH_HOME:-$HOME/.dsh}"
-DSH_CMD="${DSH_CMD:-npx --yes @deepseek-ai/dsh@alpha}"
+DSH_CMD="${DSH_CMD:-npx --yes @deepseek-ai/dsh@0.3.0-rc.4}"
 
 say() { printf '%s\n' "$*"; }
 die() { printf '❌ %s\n' "$*" >&2; exit 1; }

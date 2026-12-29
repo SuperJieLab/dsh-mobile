@@ -76,11 +76,11 @@ remote/egress.ts      send(...) —— 帧的出口：编码、写入、记录�
 从 npm 发布包安装（需要 node 满足 `engines.node`）：
 
 ```bash
-npx @deepseek-ai/dsh@alpha plugin --profile web add @superjielab/dsh-mobile-gateway
+npx @deepseek-ai/dsh@0.3.0-rc.4 plugin --profile web add @superjielab/dsh-mobile-gateway
 ```
 
 如果 profile 里曾装过本仓库旧的无 scope 包 `dsh-mobile-gateway`，先移除旧包或换一个干净
-profile 再装 npm 包，避免两个副本同时进入插件树。装好后启动 `npx @deepseek-ai/dsh@alpha web`，
+profile 再装 npm 包，避免两个副本同时进入插件树。装好后启动 `npx @deepseek-ai/dsh@0.3.0-rc.4 web`，
 日志出现 `[dsh-mobile-gateway] listening on …` 即就绪（首次使用看日志里的 6 位配对码）。
 
 开发安装脚本位于 `gateway/install.sh`（需要本机有 pnpm 与满足上式的 Node）。在本仓库中
@@ -110,7 +110,7 @@ cd gateway && ./install.sh --revoke
 用 npm 装好插件（或本地开发安装）后启动 dsh：
 
 ```bash
-npx @deepseek-ai/dsh@alpha web
+npx @deepseek-ai/dsh@0.3.0-rc.4 web
 ```
 
 日志出现 `[dsh-mobile-gateway] listening on …` 即表示网关就绪。网关绑定的是 **tailnet

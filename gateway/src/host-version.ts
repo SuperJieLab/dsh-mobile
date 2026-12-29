@@ -24,8 +24,15 @@ import { dirname, join } from 'node:path'
  * 从 `sessionController.modelCatalog` 搬到了 `modelController.catalog`（`selectModel` 仍在
  * sessionController），已适配并补了判据。其余 API 没有逐条读 —— 那些地方漂了，症状会
  * 出现在第一次调用它的时候。
+ *
+ * 2026-12-29 升到 `0.3.0-rc.4`：这个安装版本的升级指南没有 rc.3 → rc.4 的条目；对网关
+ * 用到的 10 个宿主服务（session / workspace / settings-controller、commands、
+ * permission-presets、user-approval、session-projection、agent、session、
+ * client-connection）的 `.d.ts` 差异为空。在 0.3.0-rc.4 的 web profile 实际加载：
+ * host version matches、plugin loaded、listening on 100.106.85.42:3082，未带票的
+ * session/list 仍是 401。其余业务操作未在 rc.4 逐项重跑，实时验收仍见真机走查。
  */
-export const BUILT_AGAINST = '0.3.0-rc.3'
+export const BUILT_AGAINST = '0.3.0-rc.4'
 
 /** 宿主包的名字。npx 缓存里是带 scope 的那个，也认不带 scope 的。 */
 const HOST_NAMES: Set<string> = new Set(['@deepseek-ai/dsh', 'dsh'])
