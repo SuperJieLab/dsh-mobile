@@ -5,14 +5,24 @@
  * 三条纪律：构造不读盘；同一份 `config` 既落盘又交给连接域；`tailnetKey` 先捕获再清空。
  */
 import Foundation
+import Darwin
+
+enum MeshEndpointProblem: Equatable {
+    case hostEmpty
+    case hostInvalid
+    case portOutOfRange
+}
 
 @MainActor
 @Observable
 final class MeshSetupState {
 
     var controlURL: String
-    var gatewayURL: String
-    /// 明文输入（用户要求：key 要看得见才敢确认贴对了）。提交成功即清空。
+    var gatewayHost: String
+    var gatewayPort: String
+    /// 非 host / port 的 URL 部分（scheme、path、query、fragment）留在模板里，不展示也不丢。
+    private var gatewayTemplate: URLComponents?
+    /// 明文输入（用户要求：key 要看得见才敢确认贴对了）。提交时捕获并清空。
     var tailnetKey = ""
 
     /// 最近一次落盘的那一份。`retryMesh` 用它 —— 重试的是「存下来的配置」，不是草稿。
@@ -29,7 +39,10 @@ final class MeshSetupState {
          retry: @escaping (MeshConfig) async -> Void) {
         self.stored = stored
         self.controlURL = stored.controlURLString
-        self.gatewayURL = stored.gatewayURLString
+        let template = Self.template(of: stored)
+        self.gatewayTemplate = template
+        self.gatewayHost = template?.host ?? ""
+        self.gatewayPort = template?.port.map(String.init) ?? ""
         self.save = save
         self.submit = submit
         self.retry = retry
@@ -42,7 +55,7 @@ final class MeshSetupState {
     func adoptStored(_ config: MeshConfig) {
         stored = config
         controlURL = config.controlURLString
-        gatewayURL = config.gatewayURLString
+        syncGatewayFields(from: config)
     }
 
     /// 读一次盘，把那两份地址填进草稿。读坏了不填 —— 提示由 `store.storedConfigDamaged` 给。
@@ -52,29 +65,52 @@ final class MeshSetupState {
     }
 
     /// 现在这份输入构成的配置。**网关地址取归一后的形状**：盘上与连接域拿到的是
-    /// 「实际会用的那个 URL」，而输入框里保留用户敲的原文，直到保存那一刻才回填。
+    /// 「实际会用的那个 URL」，而输入框里保留用户敲的主机 / 端口原文，直到保存那一刻才回填。
     var config: MeshConfig {
-        MeshConfig(controlURLString: controlURL,
-                   gatewayURLString: gatewayBaseURL?.absoluteString ?? gatewayURL)
+        let raw = gatewayDraftURLString
+        let normalized = MeshConfig(controlURLString: controlURL, gatewayURLString: raw)
+            .gatewayBaseURL?.absoluteString ?? raw
+        return MeshConfig(controlURLString: controlURL, gatewayURLString: normalized)
     }
 
-    /// 归一后的网关地址；形状不对时沿用原文（`isComplete` 会因此为假，提交按钮不可点）。
-    private var gatewayBaseURL: URL? {
-        MeshConfig(controlURLString: controlURL, gatewayURLString: gatewayURL).gatewayBaseURL
+    private var trimmedHost: String {
+        gatewayHost.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// 填了但用不了的地址 —— 视图据此给出说明。**判在状态、话在视图**：
-    /// 只灰掉按钮不说明原因，用户会去查网络，而问题在这一格。
-    /// 「还没填」不算用不了，那是另一个状态。
+    private var trimmedPort: String {
+        gatewayPort.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var gatewayScheme: String { gatewayTemplate?.scheme ?? "http" }
+
+    /// 主机为空 / 格式不对 —— 视图按枚举给字段级说明，`State` 不放中文。
+    var gatewayHostProblem: MeshEndpointProblem? {
+        if trimmedHost.isEmpty { return .hostEmpty }
+        return Self.isUsableGatewayHost(trimmedHost) ? nil : .hostInvalid
+    }
+
+    /// 端口留空是合法（交给 `gatewayBaseURL` 按 scheme 补默认）；非数字越界才是问题。
+    var gatewayPortProblem: MeshEndpointProblem? {
+        if trimmedPort.isEmpty { return nil }
+        guard let port = Int(trimmedPort), (1...65535).contains(port) else { return .portOutOfRange }
+        return nil
+    }
+
     var isGatewayAddressUnusable: Bool {
-        !gatewayURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && gatewayBaseURL == nil
+        gatewayHostProblem != nil || gatewayPortProblem != nil
     }
 
-    /// 可提交吗 —— 两个条件都是现成的判定：接入密钥非空，且两份地址构成完整配置。
-    ///
-    /// 就地判而不另立规则类型：它没有独立于这两个判定的决定。
+    /// 是否和最近一次落盘的规范化 URL 不同。空白 / 默认端口补全不改变这个比较。
+    var hasEndpointChange: Bool {
+        config.gatewayBaseURL?.absoluteString != stored.gatewayBaseURL?.absoluteString
+    }
+
+    /// 可提交吗 —— 接入密钥非空，且两端字段与完整配置都通过校验。
     var canSubmit: Bool {
-        !tailnetKey.isEmpty && config.isComplete
+        !tailnetKey.isEmpty
+            && gatewayHostProblem == nil
+            && gatewayPortProblem == nil
+            && config.isComplete
     }
 
     /// 保存并接入：先落盘，再把**同一份**配置交给连接域。
@@ -85,11 +121,64 @@ final class MeshSetupState {
         let config = self.config
         save(config)
         stored = config
-        // 回填归一后的地址：输入框显示的就是盘上存的那一份，缺 scheme 的原文在这里被展开。
-        gatewayURL = config.gatewayURLString
+        syncGatewayFields(from: config)
         let key = tailnetKey
         tailnetKey = ""
         await submit(key, config)
+    }
+
+    /// 从归一后的 URL 回填字段与模板；path / query 等 URL 部分跟模板一起保留。
+    private func syncGatewayFields(from config: MeshConfig) {
+        let template = Self.template(of: config)
+        gatewayTemplate = template
+        gatewayHost = template?.host ?? ""
+        gatewayPort = template?.port.map(String.init) ?? ""
+    }
+
+    private static func template(of config: MeshConfig) -> URLComponents? {
+        guard let url = config.gatewayBaseURL else { return nil }
+        return URLComponents(url: url, resolvingAgainstBaseURL: false)
+    }
+
+    /// 草稿拼成交给 `MeshConfig` 的原文；非法字段仍会拼一个形状，但 `canSubmit` 已被字段问题挡住。
+    private var gatewayDraftURLString: String {
+        var components = gatewayTemplate ?? URLComponents()
+        components.scheme = gatewayScheme
+        components.host = trimmedHost
+        components.port = Int(trimmedPort)
+        if let text = components.string { return text }
+        return "\(gatewayScheme)://\(trimmedHost):\(trimmedPort)"
+    }
+
+    /// URLComponents.host 的 nil 判定拦不住转义 / 下划线 / 越界点分 IP，所以显式校验。
+    private static func isUsableGatewayHost(_ host: String) -> Bool {
+        if host.hasPrefix("[") || host.hasSuffix("]") {
+            guard host.hasPrefix("["), host.hasSuffix("]") else { return false }
+            let inner = String(host.dropFirst().dropLast())
+            return !inner.isEmpty && Self.isIPv6(inner)
+        }
+        if host.contains(":") { return false }
+        if host.allSatisfy({ $0 == "." || ("0"..."9").contains($0) }) {
+            return Self.isIPv4(host)
+        }
+        guard host.count <= 253 else { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
+        let labels = host.split(separator: ".", omittingEmptySubsequences: false)
+        return labels.allSatisfy { label in
+            guard (1...63).contains(label.count),
+                  label.first != "-", label.last != "-" else { return false }
+            return label.unicodeScalars.allSatisfy { allowed.contains($0) }
+        }
+    }
+
+    private static func isIPv4(_ text: String) -> Bool {
+        var address = in_addr()
+        return text.withCString { inet_pton(AF_INET, $0, &address) == 1 }
+    }
+
+    private static func isIPv6(_ text: String) -> Bool {
+        var address = in6_addr()
+        return text.withCString { inet_pton(AF_INET6, $0, &address) == 1 }
     }
 
     /// 用存下来的那份配置重试 —— 用户没保存的新草稿不该被偷偷拿去连。

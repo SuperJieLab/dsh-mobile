@@ -61,12 +61,19 @@ struct MeshSettingsView: View {
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                TextField("http://100.x.y.z:3081（Mac 上 tailscale ip -4）", text: $setup.gatewayURL)
+                TextField("对端 IP 或主机（Mac 的虚拟网 IP）", text: $setup.gatewayHost)
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                if setup.isGatewayAddressUnusable {
-                    Text("这个地址用不了 —— 写成 http://100.x.y.z:3081（要有端口，端口不能是 0）")
+                if let problem = setup.gatewayHostProblem {
+                    Text(meshEndpointProblemText(problem))
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                }
+                TextField("端口（留空用当前 scheme 默认）", text: $setup.gatewayPort)
+                    .keyboardType(.numberPad)
+                if let problem = setup.gatewayPortProblem {
+                    Text(meshEndpointProblemText(problem))
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }

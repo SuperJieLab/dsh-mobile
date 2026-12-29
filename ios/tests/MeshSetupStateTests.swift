@@ -24,34 +24,107 @@ final class MeshSetupStateTests: XCTestCase {
                        retry: { config in retried(config) })
     }
 
+    private func setEndpoint(_ sut: MeshSetupState, host: String, port: String = "") {
+        sut.gatewayHost = host
+        sut.gatewayPort = port
+    }
+
+    /// 已存的规范 URL 要拆回两个字段，端口由 scheme 的默认归一出来。
+    func testStoredGatewayIsSplitIntoHostAndPort() {
+        let stored = MeshConfig(controlURLString: "", gatewayURLString: "https://gw.example")
+        let sut = state(stored: stored)
+
+        XCTAssertEqual(sut.gatewayHost, "gw.example")
+        XCTAssertEqual(sut.gatewayPort, "443")
+        XCTAssertNil(sut.gatewayHostProblem)
+        XCTAssertNil(sut.gatewayPortProblem)
+    }
+
     /// 裸 IP 是 `tailscale ip -4` 的输出，也就是输入框提示里让用户去复制的那一行。
-    /// 过去它会让「保存并接入」灰着而没有任何说明；现在补成可用地址再存。
-    func testBareGatewayAddressIsCompletedBeforeSaving() async {
-        var saved: [MeshConfig] = []
-        let sut = state(saved: { saved.append($0) })
+    /// 主机填进去、端口留空时，按 scheme 的同一套归一补默认值。
+    func testHostOnlyGatewayUsesTheSchemeDefault() async {
+        let sut = state()
 
         sut.controlURL = "https://example:8443"
-        sut.gatewayURL = "100.64.0.1"
+        sut.gatewayHost = "100.64.0.1"
+        sut.gatewayPort = ""
         sut.tailnetKey = "hskey-auth-x"
-        XCTAssertTrue(sut.canSubmit, "裸 IP 补上 scheme 与端口之后是可用的")
-        XCTAssertFalse(sut.isGatewayAddressUnusable, "能用的地址不算用不了")
+        XCTAssertTrue(sut.canSubmit)
+        XCTAssertFalse(sut.isGatewayAddressUnusable)
+        XCTAssertEqual(sut.config.gatewayURLString, "http://100.64.0.1:3081")
 
         await sut.saveAndConnect()
 
-        XCTAssertEqual(saved.first?.gatewayURLString, "http://100.64.0.1:3081")
-        XCTAssertEqual(sut.gatewayURL, "http://100.64.0.1:3081",
-                       "保存之后输入框显示实际存下的形状，而不是留在草稿那一串")
+        XCTAssertEqual(sut.gatewayHost, "100.64.0.1")
+        XCTAssertEqual(sut.gatewayPort, "3081", "保存回填的是实际生效的端口")
     }
 
-    /// 填错的地址要当场说原因。只把按钮灰掉，用户会去查网络，而问题在这一格。
-    func testUnusableGatewayAddressExplainsItself() {
-        let sut = state()
-        sut.gatewayURL = "http://100.64.0.1:0"
-        XCTAssertTrue(sut.isGatewayAddressUnusable)
-        XCTAssertFalse(sut.canSubmit)
+    /// 端口留空沿用 `MeshConfig.gatewayBaseURL` 的既有 scheme 规则，不能一律 3081。
+    func testEmptyPortUsesTheExistingHTTPSDefault() {
+        let stored = MeshConfig(controlURLString: "", gatewayURLString: "https://gw.example")
+        let sut = state(stored: stored)
 
-        sut.gatewayURL = ""
-        XCTAssertFalse(sut.isGatewayAddressUnusable, "没填不等于填错")
+        XCTAssertEqual(sut.gatewayPort, "443")
+        sut.gatewayPort = ""
+        XCTAssertEqual(sut.config.gatewayURLString, "https://gw.example:443")
+        XCTAssertNil(sut.gatewayPortProblem, "空端口不是非法端口")
+    }
+
+    /// 从单 URL 旧草稿拆出来时，path / query 仍是同一份地址的一部分，改端口不能丢它们。
+    func testEditingPortKeepsPathAndQuery() {
+        let stored = MeshConfig(controlURLString: "",
+                                gatewayURLString: "http://100.64.0.1:3081/base?x=1")
+        let sut = state(stored: stored)
+
+        sut.gatewayPort = "3082"
+
+        XCTAssertEqual(sut.config.gatewayURLString, "http://100.64.0.1:3082/base?x=1")
+        XCTAssertTrue(sut.hasEndpointChange)
+    }
+
+    /// 主机与端口的错误各自有可判定的状态；非法草稿不能提交。
+    func testHostAndPortProblemsExplainThemselves() {
+        let sut = state()
+        sut.controlURL = "https://example:8443"
+        sut.tailnetKey = "hskey-auth-x"
+        sut.gatewayHost = ""
+        XCTAssertEqual(sut.gatewayHostProblem, .hostEmpty)
+
+        for raw in ["bad host", "bad/host", "a%20b", "foo_bar", "999.999.999.999", "[not-ipv6]"] {
+            sut.gatewayHost = raw
+            XCTAssertEqual(sut.gatewayHostProblem, .hostInvalid, raw)
+            XCTAssertFalse(sut.canSubmit, "非法主机不该可提交：\(raw)")
+        }
+
+        for raw in ["100.64.0.1", "gw.local", "[2001:db8::1]"] {
+            sut.gatewayHost = raw
+            XCTAssertNil(sut.gatewayHostProblem, raw)
+        }
+
+        sut.gatewayHost = "100.64.0.1"
+        for raw in ["0", "65536", "abc", "-1"] {
+            sut.gatewayPort = raw
+            XCTAssertEqual(sut.gatewayPortProblem, .portOutOfRange, raw)
+            XCTAssertFalse(sut.canSubmit, "非法端口不该可提交：\(raw)")
+        }
+
+        sut.gatewayPort = "3082"
+        XCTAssertNil(sut.gatewayPortProblem)
+        XCTAssertTrue(sut.canSubmit)
+    }
+
+    /// 只补了默认端口或首尾空白，规范化 URL 没变；这不该算换地址。
+    func testWhitespaceAndDefaultPortDoNotCountAsChange() {
+        let stored = MeshConfig(controlURLString: "", gatewayURLString: "http://100.64.0.1:3081")
+        let sut = state(stored: stored)
+
+        sut.gatewayHost = "  100.64.0.1  "
+        sut.gatewayPort = ""
+        XCTAssertFalse(sut.hasEndpointChange, "空白 / 默认端口补全不是换地址")
+        XCTAssertEqual(sut.config.gatewayURLString, "http://100.64.0.1:3081")
+
+        sut.gatewayPort = "3082"
+        XCTAssertTrue(sut.hasEndpointChange)
     }
 
     /// 落盘的那一份与交给连接域的那一份必须是同一份。
@@ -64,7 +137,7 @@ final class MeshSetupStateTests: XCTestCase {
         let sut = state(saved: { saved.append($0) }, submitted: { _, config in submitted.append(config) })
 
         sut.controlURL = "https://example:8443"
-        sut.gatewayURL = "http://100.64.0.1:3081"
+        setEndpoint(sut, host: "100.64.0.1", port: "3081")
         sut.tailnetKey = "hskey-auth-x"
         await sut.saveAndConnect()
 
@@ -79,7 +152,7 @@ final class MeshSetupStateTests: XCTestCase {
         let sut = state(submitted: { key, _ in keys.append(key) })
 
         sut.controlURL = "https://example:8443"
-        sut.gatewayURL = "http://100.64.0.1:3081"
+        setEndpoint(sut, host: "100.64.0.1", port: "3081")
         sut.tailnetKey = "hskey-auth-x"
         await sut.saveAndConnect()
 
@@ -95,6 +168,7 @@ final class MeshSetupStateTests: XCTestCase {
         let sut = state(stored: stored, retried: { retried.append($0) })
 
         sut.controlURL = "https://draft:8443"
+        setEndpoint(sut, host: "100.64.0.2", port: "3082")
         await sut.retryMesh()
 
         XCTAssertEqual(retried, [stored])
@@ -106,7 +180,7 @@ final class MeshSetupStateTests: XCTestCase {
         let sut = state()
         sut.tailnetKey = "hskey-auth-x"
         sut.controlURL = "http://example:8443"
-        sut.gatewayURL = "http://100.64.0.1:3081"
+        setEndpoint(sut, host: "100.64.0.1", port: "3081")
         XCTAssertFalse(sut.canSubmit, "控制面是 http 时不该可提交")
 
         sut.controlURL = "https://example:8443"
@@ -122,7 +196,7 @@ final class MeshSetupStateTests: XCTestCase {
         XCTAssertFalse(sut.canSubmit, "地址不成形也不该可提交")
 
         sut.controlURL = "https://example:8443"
-        sut.gatewayURL = "http://100.64.0.1:3081"
+        setEndpoint(sut, host: "100.64.0.1", port: "3081")
         XCTAssertTrue(sut.canSubmit)
     }
 
@@ -132,14 +206,15 @@ final class MeshSetupStateTests: XCTestCase {
     /// （草稿空着会让人以为没配过，`stored` 没换则重试连的是旧地址）。
     func testAdoptingStoredFillsBothFieldsAndTheStoredCopy() {
         let sut = state()
-        XCTAssertEqual(sut.controlURL, "", "起点是未配置的形状")
+        XCTAssertEqual(sut.gatewayHost, "", "起点是未配置的形状")
 
         let config = MeshConfig(controlURLString: "https://stored:8443",
                                 gatewayURLString: "http://stored:3081")
         sut.adoptStored(config)
 
         XCTAssertEqual(sut.controlURL, "https://stored:8443", "控制面那格要填")
-        XCTAssertEqual(sut.gatewayURL, "http://stored:3081", "网关那格要填")
+        XCTAssertEqual(sut.gatewayHost, "stored", "主机那格要填")
+        XCTAssertEqual(sut.gatewayPort, "3081", "端口那格要填")
         XCTAssertEqual(sut.stored, config, "重试要用的那份也是它")
     }
 
@@ -155,7 +230,7 @@ final class MeshSetupStateTests: XCTestCase {
         // ① 盘上什么都没有：草稿保持未配置的形状。
         let empty = state()
         empty.adoptStoredFromDisk(suite)
-        XCTAssertEqual(empty.controlURL, "", "没配过就不该凭空长出一个地址")
+        XCTAssertEqual(empty.gatewayHost, "", "没配过就不该凭空长出一个地址")
 
         // ② 盘上是好的：填。
         let config = MeshConfig(controlURLString: "https://disk:8443",
@@ -163,7 +238,8 @@ final class MeshSetupStateTests: XCTestCase {
         config.save(suite)
         let good = state()
         good.adoptStoredFromDisk(suite)
-        XCTAssertEqual(good.controlURL, "https://disk:8443", "读得到就该填")
+        XCTAssertEqual(good.gatewayHost, "disk", "读得到就该填")
+        XCTAssertEqual(good.gatewayPort, "3081")
         XCTAssertEqual(good.stored, config, "重试要用的那份也跟着换")
 
         // ③ 盘上坏了：不填。
@@ -172,7 +248,7 @@ final class MeshSetupStateTests: XCTestCase {
         suite.set("not json", forKey: key!)
         let damaged = state()
         damaged.adoptStoredFromDisk(suite)
-        XCTAssertEqual(damaged.controlURL, "", "读坏了不该填 —— 那会让用户以为配过了")
+        XCTAssertEqual(damaged.gatewayHost, "", "读坏了不该填 —— 那会让用户以为配过了")
         XCTAssertEqual(damaged.stored, MeshConfig(controlURLString: "", gatewayURLString: ""),
                        "坏配置也不能进「重试要用的那份」")
     }

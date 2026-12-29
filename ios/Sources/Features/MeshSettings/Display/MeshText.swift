@@ -41,3 +41,12 @@ func nodeStateText(_ state: TailnetNodeState) -> String {
     case .failed(.unreachable): "组网服务不可达"
     }
 }
+
+/// 网关对端两个字段的错误提示。State 只吐枚举，文案住这里。
+func meshEndpointProblemText(_ problem: MeshEndpointProblem) -> String {
+    switch problem {
+    case .hostEmpty: "请填对端 IP 或主机"
+    case .hostInvalid: "主机格式不对，只填 IP 或主机名"
+    case .portOutOfRange: "端口要在 1–65535 之间"
+    }
+}
