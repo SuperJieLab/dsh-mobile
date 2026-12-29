@@ -52,7 +52,6 @@ final class MeshSetupStateTests: XCTestCase {
         sut.gatewayPort = ""
         sut.tailnetKey = "hskey-auth-x"
         XCTAssertTrue(sut.canSubmit)
-        XCTAssertFalse(sut.isGatewayAddressUnusable)
         XCTAssertEqual(sut.config.gatewayURLString, "http://100.64.0.1:3081")
 
         await sut.saveAndConnect()
@@ -373,5 +372,21 @@ final class MeshSetupStateTests: XCTestCase {
         let sut = state(stored: stored, canReconnect: { _ in true })
         sut.controlURL = "https://stored:8443/"
         XCTAssertFalse(sut.hasControlPlaneChange)
+    }
+
+    /// 只改 host、不改端口，也要走已有凭据的 retry —— host 与 port 共用规范化 URL 比较。
+    func testHostChangeWithCredentialSavesAndRetries() async {
+        let stored = MeshConfig(controlURLString: "https://stored:8443",
+                                gatewayURLString: "http://100.64.0.1:3081")
+        var retried: [MeshConfig] = []
+        let sut = state(stored: stored, retried: { retried.append($0) },
+                        canReconnect: { _ in true })
+
+        sut.gatewayHost = "100.64.0.2"
+        XCTAssertTrue(sut.hasEndpointChange)
+        XCTAssertTrue(sut.willReconnectWithExistingCredential)
+
+        await sut.saveAndConnect()
+        XCTAssertEqual(retried.map(\.gatewayURLString), ["http://100.64.0.2:3081"])
     }
 }

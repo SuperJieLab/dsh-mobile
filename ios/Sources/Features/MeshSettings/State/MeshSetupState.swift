@@ -99,10 +99,6 @@ final class MeshSetupState {
         return nil
     }
 
-    var isGatewayAddressUnusable: Bool {
-        gatewayHostProblem != nil || gatewayPortProblem != nil
-    }
-
     /// 是否和最近一次落盘的规范化 URL 不同。空白 / 默认端口补全不改变这个比较。
     var hasEndpointChange: Bool {
         config.gatewayBaseURL?.absoluteString != stored.gatewayBaseURL?.absoluteString

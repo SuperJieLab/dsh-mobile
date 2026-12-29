@@ -581,4 +581,21 @@ final class TailnetNodeTests: XCTestCase {
         XCTAssertTrue(withIdentity.hasReconnectCredential)
         XCTAssertFalse(withoutIdentity.hasReconnectCredential)
     }
+
+    /// 没有身份档案时，失败提交留在内存的 pendingKey 也要算可重试凭据；成功后清掉就不再算。
+    func testPendingKeyAlsoQualifiesAsReconnectCredential() async {
+        let backend = FakeBackend()
+        let node = TailnetNode(makeBackend: { _ in backend }, identityProbe: { false })
+        XCTAssertFalse(node.hasReconnectCredential)
+
+        await backend.configure(holdsUp: true)
+        let task = Task { await node.submitKey("hskey-auth-x", config: completeConfig()) }
+        let entered = await backend.waitUntilUpCalls(1)
+        XCTAssertTrue(entered, "先确认真的进到 up 窗口")
+        XCTAssertTrue(node.hasReconnectCredential, "失败前票还在内存，可以试重连")
+
+        await backend.releaseUp()
+        _ = await task.value
+        XCTAssertFalse(node.hasReconnectCredential, "成功后票清掉、身份探针仍 false")
+    }
 }
