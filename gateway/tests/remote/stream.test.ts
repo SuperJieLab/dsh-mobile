@@ -346,10 +346,11 @@ test('pump: one perf record per forwarded frame — opening and events alike', {
     assert.equal(typeof record.bytes, 'number')
     assert.ok((record.bytes as number) > 0, 'the frame really was serialised')
     assert.ok((record.gwRecv as number) <= (record.gwSend as number), 'same-machine boundaries do not invert')
-    // t2 段（gwRecv → gwSend）是瓶颈指认的依据，1 ms 的整数分辨力
-    // 让它恒为 0 —— 两端必须是亚毫秒值。
-    assert.ok(!Number.isInteger(record.gwRecv as number), 'gwRecv carries sub-ms precision')
-    assert.ok(!Number.isInteger(record.gwSend as number), 'gwSend carries sub-ms precision')
+    // 一次读数可能恰好落在整数毫秒上（timeOrigin + performance.now() 是合法浮点）；
+    // 不拿单次采样的整数性当精度判据。用的是高分辨率时钟由 perf.test.ts 的 perfNow
+    // 用例确定性验证；这里只守边界是有限数且顺序不倒。
+    assert.ok(Number.isFinite(record.gwRecv as number))
+    assert.ok(Number.isFinite(record.gwSend as number))
   }
 
   // The window replay crosses the same send boundary and is the largest single

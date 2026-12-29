@@ -6,8 +6,9 @@
  * Run: node --test tests/perf.test.ts
  */
 import { test } from 'node:test'
+import { performance } from 'node:perf_hooks'
 import assert from 'node:assert/strict'
-import { perfEnabled, perfLine, perfRecord, resourceRecord, setPerfSink, type PerfRecord } from '../src/perf.ts'
+import { perfEnabled, perfLine, perfNow, perfRecord, resourceRecord, setPerfSink, type PerfRecord } from '../src/perf.ts'
 
 /** A gw-side record as the pump will emit it (the contract's four seg fields). */
 const sample: PerfRecord = {
@@ -72,4 +73,17 @@ test('resourceRecord: one res record per sample, all five fields present', () =>
     heapMB: 96.2,
     wsClients: 2,
   })
+})
+
+
+test('perfNow keeps the performance clock (sub-ms fraction), independent of Date.now', () => {
+  const originalNow = performance.now
+  try {
+    performance.now = () => 0.25
+    // 0.25 可被 double 精确表示；timeOrigin 后再相减仍应保留这截小数。
+    assert.equal(perfNow() - performance.timeOrigin, 0.25,
+                 'perfNow 必须保留 performance.now 的亚毫秒部分')
+  } finally {
+    performance.now = originalNow
+  }
 })
