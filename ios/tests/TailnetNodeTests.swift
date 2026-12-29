@@ -573,4 +573,12 @@ final class TailnetNodeTests: XCTestCase {
         // 还原权限，否则 defer 里的删除也会失败（留一个空目录在临时区）。
         try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: root.path)
     }
+
+    /// 无 key 重连的门只看可尝试凭据：本地档案存在就算，不等于已登录。
+    func testReconnectCredentialTracksTheIdentityProbe() {
+        let withIdentity = TailnetNode(identityProbe: { true })
+        let withoutIdentity = TailnetNode(identityProbe: { false })
+        XCTAssertTrue(withIdentity.hasReconnectCredential)
+        XCTAssertFalse(withoutIdentity.hasReconnectCredential)
+    }
 }

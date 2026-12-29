@@ -32,11 +32,13 @@ final class MeshSetupState {
     private let save: (MeshConfig) -> Void
     private let submit: (String, MeshConfig) async -> Void
     private let retry: (MeshConfig) async -> Void
+    private let canReconnect: (MeshConfig) -> Bool
 
     init(stored: MeshConfig,
          save: @escaping (MeshConfig) -> Void = { $0.save() },
          submit: @escaping (String, MeshConfig) async -> Void,
-         retry: @escaping (MeshConfig) async -> Void) {
+         retry: @escaping (MeshConfig) async -> Void,
+         canReconnect: @escaping (MeshConfig) -> Bool = { _ in false }) {
         self.stored = stored
         self.controlURL = stored.controlURLString
         let template = Self.template(of: stored)
@@ -46,6 +48,7 @@ final class MeshSetupState {
         self.save = save
         self.submit = submit
         self.retry = retry
+        self.canReconnect = canReconnect
     }
 
     /// 把盘上读到的那份填进来。**读盘不在这里**：构造必须能重入，而 `@State` 的初值表达式
@@ -105,12 +108,32 @@ final class MeshSetupState {
         config.gatewayBaseURL?.absoluteString != stored.gatewayBaseURL?.absoluteString
     }
 
-    /// 可提交吗 —— 接入密钥非空，且两端字段与完整配置都通过校验。
-    var canSubmit: Bool {
-        !tailnetKey.isEmpty
+    /// 控制面是否已偏离已存配置；控制面换家时旧节点身份不可复用。
+    var hasControlPlaneChange: Bool {
+        ControlPlaneRecord.normalize(config.controlURL) != ControlPlaneRecord.normalize(stored.controlURL)
+    }
+
+    /// 不改 key 也能保存：有节点可重连凭据、控制面未变、字段有效。
+    private var canReuseExistingCredential: Bool {
+        !hasControlPlaneChange && canReconnect(config)
+    }
+
+    /// 这次保存会让已有凭据重连（而不是只落盘，也不是新 key 重新接入）。
+    var willReconnectWithExistingCredential: Bool {
+        tailnetKey.isEmpty
             && gatewayHostProblem == nil
             && gatewayPortProblem == nil
             && config.isComplete
+            && hasEndpointChange
+            && canReuseExistingCredential
+    }
+
+    /// 可提交吗 —— 新 key 走首次接入；没有新 key 时只允许已有可重连凭据。
+    var canSubmit: Bool {
+        guard gatewayHostProblem == nil,
+              gatewayPortProblem == nil,
+              config.isComplete else { return false }
+        return !tailnetKey.isEmpty || canReuseExistingCredential
     }
 
     /// 保存并接入：先落盘，再把**同一份**配置交给连接域。
@@ -118,13 +141,21 @@ final class MeshSetupState {
     /// 不问「节点是不是正在起」：节点层会让在跑那次作废（代际），这里问一句只会让用户
     /// 白等一轮 —— 而用户点保存，正是想让在跑那次作废。
     func saveAndConnect() async {
+        guard canSubmit else { return }
         let config = self.config
+        let endpointChanged = hasEndpointChange
+        let reuseCredential = canReuseExistingCredential
+        let key = tailnetKey
         save(config)
         stored = config
         syncGatewayFields(from: config)
-        let key = tailnetKey
         tailnetKey = ""
-        await submit(key, config)
+        if !key.isEmpty {
+            await submit(key, config)
+        } else if endpointChanged && reuseCredential {
+            await retry(config)
+        }
+        // else: 无新 key、无地址变化、有凭据时只保存；不拆旧连接。
     }
 
     /// 从归一后的 URL 回填字段与模板；path / query 等 URL 部分跟模板一起保留。

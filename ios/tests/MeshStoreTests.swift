@@ -228,6 +228,28 @@ final class MeshStoreTests: XCTestCase {
                        "换代后的产物配新地址 —— 地址与传输同生共死")
     }
 
+    /// 可重连凭据同时取决于节点凭据与已记录的控制面；无记录时不自行否决（matches 为真），
+    /// 但组网状态仍会用 stored 的 controlURL 做第一道比较。
+    func testCanReconnectRequiresCredentialAndMatchingControlPlane() {
+        let suite = UserDefaults(suiteName: "mesh-store-cp-\(UUID().uuidString)")!
+        defer { suite.removePersistentDomain(forName: suite.description) }
+        let config = MeshConfig(controlURLString: "https://stored:8443",
+                                gatewayURLString: "http://100.64.0.1:3081")
+        ControlPlaneRecord.save(config.controlURL, defaults: suite)
+        let node = FakeNode()
+        node.hasReconnectCredential = true
+        let store = MeshStore(node: node)
+
+        XCTAssertTrue(store.canReconnectWithoutNewKey(for: config, defaults: suite))
+        let other = MeshConfig(controlURLString: "https://other:8443",
+                               gatewayURLString: "http://100.64.0.1:3081")
+        XCTAssertFalse(store.canReconnectWithoutNewKey(for: other, defaults: suite),
+                       "控制面不同不能复用旧身份")
+        node.hasReconnectCredential = false
+        XCTAssertFalse(store.canReconnectWithoutNewKey(for: config, defaults: suite),
+                       "没有节点凭据不能重连")
+    }
+
     /// 回前台的重试用**存下来的那份**配置，不是调用方手里的。
     ///
     /// 走 `ensureReachable()` 而不是内部的换代步骤：对外只有这一个恢复入口，换代是它
@@ -255,6 +277,7 @@ final class MeshStoreTests: XCTestCase {
 @MainActor private final class FakeNode: MeshNodeControlling, @unchecked Sendable {
     var nodeState: TailnetNodeState = .noIdentity
     var carrierPath: CarrierPath?
+    var hasReconnectCredential = false
     var onVerifiedRunning: ((URLSession) -> Void)?
     var onNodeChanged: (() -> Void)?
     var reviveShouldFail = false

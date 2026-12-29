@@ -14,6 +14,8 @@ import Foundation
     var nodeState: TailnetNodeState { get }
     /// 当前到网关对端的路径；Running 期间由节点层轮询刷新，其余为 nil。
     var carrierPath: CarrierPath? { get }
+    /// 本地节点档案或进程内 `pendingKey` 是否可用于无新 key 重试。**不等于已登录**。
+    var hasReconnectCredential: Bool { get }
     /// 节点验证 Running、tailnet session 建成的那一刻（同值迁移不触发 onChange，
     /// 所以激活只能挂回调，不能靠观察状态变化）。
     var onVerifiedRunning: ((URLSession) -> Void)? { get set }
@@ -231,6 +233,13 @@ final class MeshStore {
         self.config = config
         await node.retry(config: config)
         nodeChanged()
+    }
+
+    /// 这次对端配置变更是否能不填新 key 交给 `retry`：节点必须有可重连凭据，
+    /// 且这份控制面仍匹配已登记的那一家。无记录时 `matches` 为真，状态层仍会比较 stored。
+    func canReconnectWithoutNewKey(for config: MeshConfig,
+                                  defaults: UserDefaults = .standard) -> Bool {
+        node.hasReconnectCredential && ControlPlaneRecord.matches(config.controlURL, defaults: defaults)
     }
 
     /// 节点侧事实变化的统一回灌口（状态迁移与路径刷新都经过）。

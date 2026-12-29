@@ -61,17 +61,23 @@ struct MeshSettingsView: View {
                     .keyboardType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                TextField("对端 IP 或主机（Mac 的虚拟网 IP）", text: $setup.gatewayHost)
-                    .keyboardType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                LabeledContent("对端 IP / 主机") {
+                    TextField("Mac 的虚拟网 IP", text: $setup.gatewayHost)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .multilineTextAlignment(.trailing)
+                }
                 if let problem = setup.gatewayHostProblem {
                     Text(meshEndpointProblemText(problem))
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
-                TextField("端口（留空用当前 scheme 默认）", text: $setup.gatewayPort)
-                    .keyboardType(.numberPad)
+                LabeledContent("端口") {
+                    TextField("留空用当前 scheme 默认", text: $setup.gatewayPort)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                }
                 if let problem = setup.gatewayPortProblem {
                     Text(meshEndpointProblemText(problem))
                         .font(.footnote)
@@ -84,7 +90,7 @@ struct MeshSettingsView: View {
                     .autocorrectionDisabled()
 
                 HStack {
-                    Button("保存并接入") {
+                    Button(saveButtonTitle) {
                         Task { await setup.saveAndConnect() }
                     }
                     .disabled(!setup.canSubmit)
@@ -100,5 +106,10 @@ struct MeshSettingsView: View {
             }
         }
         .navigationTitle("组网")
+    }
+
+    private var saveButtonTitle: String {
+        if setup.willReconnectWithExistingCredential { return "保存并重新连接" }
+        return setup.tailnetKey.isEmpty ? "保存" : "保存并接入"
     }
 }

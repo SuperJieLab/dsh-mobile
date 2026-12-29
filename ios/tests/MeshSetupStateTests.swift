@@ -16,12 +16,14 @@ final class MeshSetupStateTests: XCTestCase {
         stored: MeshConfig = MeshConfig(controlURLString: "", gatewayURLString: ""),
         saved: @escaping (MeshConfig) -> Void = { _ in },
         submitted: @escaping (String, MeshConfig) -> Void = { _, _ in },
-        retried: @escaping (MeshConfig) -> Void = { _ in }
+        retried: @escaping (MeshConfig) -> Void = { _ in },
+        canReconnect: @escaping (MeshConfig) -> Bool = { _ in false }
     ) -> MeshSetupState {
         MeshSetupState(stored: stored,
                        save: saved,
                        submit: { key, config in submitted(key, config) },
-                       retry: { config in retried(config) })
+                       retry: { config in retried(config) },
+                       canReconnect: canReconnect)
     }
 
     private func setEndpoint(_ sut: MeshSetupState, host: String, port: String = "") {
@@ -251,5 +253,125 @@ final class MeshSetupStateTests: XCTestCase {
         XCTAssertEqual(damaged.gatewayHost, "", "读坏了不该填 —— 那会让用户以为配过了")
         XCTAssertEqual(damaged.stored, MeshConfig(controlURLString: "", gatewayURLString: ""),
                        "坏配置也不能进「重试要用的那份」")
+    }
+
+    /// 已有可重连凭据时，只改端口、不填新 key 也能保存；保存与 retry 收到同一份新 config。
+    func testPortChangeWithCredentialSavesAndRetriesWithoutNewKey() async {
+        let stored = MeshConfig(controlURLString: "https://stored:8443",
+                                gatewayURLString: "http://100.64.0.1:3081")
+        var saved: [MeshConfig] = []
+        var submitted: [String] = []
+        var retried: [MeshConfig] = []
+        let sut = state(stored: stored, saved: { saved.append($0) },
+                        submitted: { key, _ in submitted.append(key) },
+                        retried: { retried.append($0) },
+                        canReconnect: { _ in true })
+
+        sut.gatewayPort = "3082"
+        XCTAssertTrue(sut.canSubmit)
+        XCTAssertTrue(sut.willReconnectWithExistingCredential)
+        XCTAssertFalse(sut.hasControlPlaneChange)
+
+        await sut.saveAndConnect()
+
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(saved.first?.gatewayURLString, "http://100.64.0.1:3082")
+        XCTAssertEqual(retried, saved, "保存与重连必须是同一份配置")
+        XCTAssertTrue(submitted.isEmpty, "无新 key 时不能调用 submitKey")
+        XCTAssertEqual(sut.tailnetKey, "")
+    }
+
+    /// 没有任何可重连凭据时，空 key 仍然不能保存；首次接入规则不变。
+    func testEndpointChangeWithoutCredentialStillNeedsKey() async {
+        let stored = MeshConfig(controlURLString: "https://stored:8443",
+                                gatewayURLString: "http://100.64.0.1:3081")
+        var saved: [MeshConfig] = []
+        let sut = state(stored: stored, saved: { saved.append($0) }, canReconnect: { _ in false })
+
+        sut.gatewayPort = "3082"
+        XCTAssertFalse(sut.canSubmit)
+        XCTAssertFalse(sut.willReconnectWithExistingCredential)
+        await sut.saveAndConnect()
+        XCTAssertTrue(saved.isEmpty, "空 key 且没有凭据时不应落盘")
+    }
+
+    /// 换了控制面就不能复用旧身份；即使无控制面记录的 `matches` 会返回 true也不行。
+    func testControlPlaneChangeNeedsNewKeyEvenWithCredential() async {
+        let stored = MeshConfig(controlURLString: "https://old.example:8443",
+                                gatewayURLString: "http://100.64.0.1:3081")
+        var submitted: [(String, MeshConfig)] = []
+        var retried: [MeshConfig] = []
+        let sut = state(stored: stored, submitted: { submitted.append(($0, $1)) },
+                        retried: { retried.append($0) }, canReconnect: { _ in true })
+
+        sut.controlURL = "https://new.example:8443"
+        sut.gatewayPort = "3082"
+        XCTAssertTrue(sut.hasControlPlaneChange)
+        XCTAssertFalse(sut.canSubmit, "换控制面后无 key 不能提交")
+        XCTAssertFalse(sut.willReconnectWithExistingCredential)
+
+        sut.tailnetKey = "hskey-auth-new"
+        XCTAssertTrue(sut.canSubmit)
+        await sut.saveAndConnect()
+        XCTAssertEqual(submitted.count, 1)
+        XCTAssertEqual(submitted.first?.0, "hskey-auth-new")
+        XCTAssertTrue(retried.isEmpty, "换控制面的提交不能偷走 retry 路径")
+    }
+
+    /// 用户明确贴了新 key 时新 key 优先；即使 URL 未变，也要走重新接入。
+    func testNewKeyTakesPrecedenceEvenWhenURLIsUnchanged() async {
+        let stored = MeshConfig(controlURLString: "https://stored:8443",
+                                gatewayURLString: "http://100.64.0.1:3081")
+        var submitted: [String] = []
+        var retried: [MeshConfig] = []
+        let sut = state(stored: stored, submitted: { key, _ in submitted.append(key) },
+                        retried: { retried.append($0) }, canReconnect: { _ in true })
+
+        sut.tailnetKey = "hskey-auth-new"
+        XCTAssertFalse(sut.hasEndpointChange)
+        XCTAssertFalse(sut.willReconnectWithExistingCredential)
+        XCTAssertTrue(sut.canSubmit)
+
+        await sut.saveAndConnect()
+        XCTAssertEqual(submitted, ["hskey-auth-new"], "新 key 必须优先 submitKey")
+        XCTAssertTrue(retried.isEmpty)
+    }
+
+    /// 有凭据但 URL 没变：可以保存（落盘 / 回填），但不能凭空拆旧连接。
+    func testNoEndpointChangeWithCredentialSavesWithoutReconnect() async {
+        let stored = MeshConfig(controlURLString: "https://stored:8443",
+                                gatewayURLString: "http://100.64.0.1:3081")
+        var saved: [MeshConfig] = []
+        var submitted: [String] = []
+        var retried: [MeshConfig] = []
+        let sut = state(stored: stored, saved: { saved.append($0) },
+                        submitted: { key, _ in submitted.append(key) },
+                        retried: { retried.append($0) }, canReconnect: { _ in true })
+
+        XCTAssertTrue(sut.canSubmit)
+        XCTAssertFalse(sut.hasEndpointChange)
+        XCTAssertFalse(sut.willReconnectWithExistingCredential)
+
+        await sut.saveAndConnect()
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertTrue(submitted.isEmpty)
+        XCTAssertTrue(retried.isEmpty, "没变地址就不该重建节点")
+    }
+
+    /// 没有 key 也没有凭据时，连「原样保存」也没有动作来源 —— 不能提交。
+    func testNoKeyAndNoCredentialCannotSave() {
+        let stored = MeshConfig(controlURLString: "https://stored:8443",
+                                gatewayURLString: "http://100.64.0.1:3081")
+        let sut = state(stored: stored, canReconnect: { _ in false })
+        XCTAssertFalse(sut.canSubmit)
+    }
+
+    /// 控制面只差尾斜杠不是换控制面：ControlPlaneRecord 的归一语义。
+    func testControlPlaneTrailingSlashIsNotAChange() {
+        let stored = MeshConfig(controlURLString: "https://stored:8443",
+                                gatewayURLString: "http://100.64.0.1:3081")
+        let sut = state(stored: stored, canReconnect: { _ in true })
+        sut.controlURL = "https://stored:8443/"
+        XCTAssertFalse(sut.hasControlPlaneChange)
     }
 }

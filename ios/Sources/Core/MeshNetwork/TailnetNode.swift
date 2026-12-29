@@ -74,6 +74,10 @@ final class TailnetNode {
     /// 成功后立刻清（它已经无用）；进程被杀随之消失 —— 这正是「不落盘」的含义。
     private var pendingKey: String?
 
+    /// 无新 key 重试的资格：本地节点档案存在，或进程内还留着上次失败的票。
+    /// 它只说明「可以尝试」，不说明已经登录 —— 失败仍由节点状态如实返回。
+    var hasReconnectCredential: Bool { identityProbe() || pendingKey != nil }
+
     // MARK: - 入口（App 启动 / 设置页动作）
 
     /// App 启动：读节点持久状态 → 状态机判定 → 需要则起节点。**不带票。**
